@@ -1,3 +1,4 @@
+import { groupInTransit } from './species'
 import type { Bundle, InterfaceEntry, Manifest, Trajectory } from './types'
 
 const CACHE_SIZE = 4
@@ -52,12 +53,13 @@ export async function loadBundle(entry: InterfaceEntry, signal: AbortSignal): Pr
   if (!bundle) {
     const raw = (await getJSON(entry.file, signal)) as Bundle<string>
     if (raw.id !== entry.id) throw new Error('Interface bundle ID does not match the catalog')
-    bundle = {
+    const decoded = {
       ...raw,
       xy: raw.xy && decode(raw.xy),
       height: raw.height && decode(raw.height),
       orientation: raw.orientation && decode(raw.orientation),
     }
+    bundle = groupInTransit(decoded, entry.inTransit)
   }
   // Re-insert so the map stays ordered from least to most recently used.
   cache.delete(entry.id)

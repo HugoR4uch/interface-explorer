@@ -231,6 +231,7 @@ function App() {
                 <SpeciesPicker
                   species={bundle.species}
                   selected={shown}
+                  totalAlwaysOn={view === 'height'}
                   showOther={is3D}
                   onToggle={toggleSpecies}
                   onClear={() => setSelected(noSpecies)}

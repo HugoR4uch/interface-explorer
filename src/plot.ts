@@ -48,14 +48,14 @@ export function buildPlot(
 
   const species = bundle.species.filter(({ id }) => selected.has(id))
   const contributing = species.filter(({ id }) => data.states[id])
-  if (species.length && !contributing.length) {
+  if (view !== 'height' && species.length && !contributing.length) {
     return { message: 'No observations for the selected species in this analysis.' }
   }
   const missing =
     contributing.length < species.length
       ? 'Some selected species have no observations in this analysis.'
       : ''
-  const description = species.length ? species.map((item) => item.name).join('; ') : 'Total'
+  const description = species.length && view !== 'height' ? species.map((item) => item.name).join('; ') : 'Total'
   const label = `${name} — ${views[view].title}, ${description}`
 
   if (view === 'height') {
@@ -65,11 +65,10 @@ export function buildPlot(
       color,
       dash,
     }))
-    const sum = curves.length > 1 ? 'Dashed dark line shows the sum of the selected species.' : ''
     return {
       draw: (canvas) => drawHeight(canvas, height, curves, family.zMax),
-      label,
-      note: missing || sum,
+      label: [label, ...contributing.map((item) => item.name)].join('; '),
+      note: missing,
     }
   }
 

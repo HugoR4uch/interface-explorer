@@ -68,6 +68,8 @@ export interface InterfaceEntry {
   id: string
   name: string
   file: string
+  /** Contact-layer density of all in-transit waters together, in waters per nm². */
+  inTransit?: number
 }
 
 export interface Family {

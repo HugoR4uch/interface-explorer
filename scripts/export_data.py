@@ -115,14 +115,19 @@ def height_distribution(material):
     }, float(total[:, (z >= 0) & (z <= 6)].max()))
 
 
-def contact_species(material):
+def contact_densities(material):
+    """Contact-layer waters per nm² for every state, including those below the cutoff."""
     area_sum = 0.0
     for replica in material.metadata["replicas"]:
         with np.load(material.path / f"{replica}_geometry.npz", allow_pickle=False) as data:
             area_sum += float(data["area_A2"].sum())
     with (material.path / "state_distribution.csv").open(newline="") as handle:
-        densities = {int(row["state"]): 100 * int(row["count"]) / area_sum
-                     for row in csv.DictReader(handle) if row["population"] == "contact"}
+        return {int(row["state"]): 100 * int(row["count"]) / area_sum
+                for row in csv.DictReader(handle) if row["population"] == "contact"}
+
+
+def contact_species(material):
+    densities = contact_densities(material)
     return [
         {
             "id": code,
@@ -199,7 +204,11 @@ def export(output, pilot):
             filename = f"{name}.{revision}.json.gz"
             if not (output / filename).is_file():
                 save(output / filename, gzip.compress(raw, compresslevel=6, mtime=0))
-            entries.append({"id": name, "name": material.label, "file": filename})
+            entry = {"id": name, "name": material.label, "file": filename}
+            if material.counts is not None:
+                densities = contact_densities(material)
+                entry["inTransit"] = sum(densities.get(code, 0.0) for code in dossier.PARTIAL)
+            entries.append(entry)
             if name in names:
                 xy_references.extend(xy_reference)
             z_reference = max(z_reference, z_max)

@@ -5,6 +5,8 @@ import type { Species } from './types'
 interface Props {
   species: Species[]
   selected: ReadonlySet<number>
+  /** Keep Total switched on, for plots that always draw it. */
+  totalAlwaysOn: boolean
   /** Offer a button for species below the density cutoff. */
   showOther: boolean
   onToggle: (id: number) => void
@@ -13,10 +15,10 @@ interface Props {
 
 const swatch = (color: string) => ({ '--swatch': color }) as CSSProperties
 
-export function SpeciesPicker({ species, selected, showOther, onToggle, onClear }: Props) {
+export function SpeciesPicker({ species, selected, totalAlwaysOn, showOther, onToggle, onClear }: Props) {
   return (
     <>
-      <button type="button" aria-pressed={selected.size === 0} onClick={onClear}>
+      <button type="button" aria-pressed={totalAlwaysOn || selected.size === 0} onClick={onClear}>
         <span className="swatch" style={swatch('#263740')} aria-hidden="true" />
         Total
       </button>

@@ -379,17 +379,8 @@ export function drawHeight(
   const step = yMax <= 3.5 ? 0.5 : yMax <= 7 ? 1 : 2
   const yTicks = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, i) => i * step)
   const size = data.z.length
-  const curves: Curve[] = selected.length
-    ? [...selected]
-    : [{ field: data.total, color: '#16191a', dash: [], width: 2.5 }]
-  if (selected.length > 1) {
-    curves.push({
-      field: sumFields(selected.map((item) => item.field), 2 * size),
-      color: ink,
-      dash: [6, 4],
-      width: 2.4,
-    })
-  }
+  // The total always stays behind the species contributions.
+  const curves: Curve[] = [{ field: data.total, color: ink, dash: [], width: 2.5 }, ...selected]
 
   for (const [atom, element] of ['O', 'H'].entries()) {
     const box = {
