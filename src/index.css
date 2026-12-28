@@ -124,7 +124,7 @@ h3 { margin: 0; font-size: .9rem; }
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px; font-size: .8rem; }
 .player input { flex: 1 1 160px; min-width: 0; accent-color: var(--accent); }
 .player output { min-width: 8.5em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
-.player button { background: var(--paper); border: 1px solid #d8e2e2; border-radius: 7px; padding: 6px 11px; }
+.player button { display: inline-flex; align-items: center; gap: 7px; background: var(--paper); border: 1px solid #d8e2e2; border-radius: 7px; padding: 6px 11px; }
 .player button:hover { border-color: #8db2b5; }
 .player button[aria-pressed="true"] { background: var(--accent-pale); border-color: #94bdc0; color: #004d57; }
 .trajectory-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 2px 8px 6px; color: var(--muted); font-size: .75rem; }

@@ -98,12 +98,14 @@ export class Scene {
   }
 
   /** Show a frame, and return the number of waters of each kind in it. */
-  show(frame: number, filter: WaterFilter) {
+  show(frame: number, filter: WaterFilter & { showSubstrate: boolean }) {
     const { oxygens, hydrogens, parents } = this.trajectory
     this.move(frame)
     // Clears every style and marks the model for redrawing.
     this.model.setStyle({}, hidden)
-    for (const [atom, style] of this.substrate) atom.style = style
+    if (filter.showSubstrate) {
+      for (const [atom, style] of this.substrate) atom.style = style
+    }
 
     const looks = waterLooks(this.trajectory, frame, filter)
     const counts = { contact: 0, bulk: 0, dissociated: 0 }
@@ -125,7 +127,7 @@ export class Scene {
       // A hydrogen on the surface or on nothing has left its water.
       const { color, visible, faint } =
         water === undefined
-          ? { color: dissociatedColor, visible: true, faint: false }
+          ? { color: dissociatedColor, visible: filter.showDissociated, faint: false }
           : looks[water]
       if (!visible) return
       atom.style = look(color, faint ? 0.15 : 0.24, faint ? 0.07 : 0.12)

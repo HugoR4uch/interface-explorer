@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { loadTrajectory } from './data'
 import { Scene } from './molecules'
-import { bulkColor, dissociatedColor } from './species'
+import { bulkColor, dissociatedColor, hasDissociation } from './species'
 import type { Species, Trajectory } from './types'
 
 const FRAME_MS = 80
@@ -56,6 +56,9 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   const [frame, setFrame] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [contactOnly, setContactOnly] = useState(false)
+  const [showSubstrate, setShowSubstrate] = useState(true)
+  const [showDissociated, setShowDissociated] = useState(true)
+  const dissociates = useMemo(() => hasDissociation(trajectory), [trajectory])
   const [supported] = useState(hasWebGL)
 
   useLayoutEffect(() => {
@@ -68,12 +71,18 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   }, [trajectory])
 
   useLayoutEffect(() => {
-    const counts = scene.current?.show(frame, { species, selected, contactOnly })
+    const counts = scene.current?.show(frame, {
+      species,
+      selected,
+      contactOnly,
+      showSubstrate,
+      showDissociated,
+    })
     if (!counts || !summary.current) return
     const parts = [`${counts.contact} contact-layer waters`, `${counts.bulk} beyond it`]
     if (counts.dissociated) parts.push(`${counts.dissociated} dissociated`)
     summary.current.textContent = `This frame: ${parts.join(', ')}`
-  }, [trajectory, frame, species, selected, contactOnly])
+  }, [trajectory, frame, species, selected, contactOnly, showSubstrate, showDissociated])
 
   useEffect(() => {
     if (!playing) return
@@ -113,6 +122,23 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
         <output>
           {time(frame)} / {time(trajectory.frames - 1)}
         </output>
+        <button
+          type="button"
+          aria-pressed={showSubstrate}
+          onClick={() => setShowSubstrate(!showSubstrate)}
+        >
+          Substrate
+        </button>
+        {dissociates && (
+          <button
+            type="button"
+            aria-pressed={showDissociated}
+            onClick={() => setShowDissociated(!showDissociated)}
+          >
+            <span className="swatch" style={{ background: dissociatedColor }} aria-hidden="true" />
+            Dissociated
+          </button>
+        )}
         <button type="button" aria-pressed={contactOnly} onClick={() => setContactOnly(!contactOnly)}>
           Contact layer only
         </button>
@@ -122,7 +148,6 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
       </div>
       <p className="trajectory-key">
         <span className="swatch" style={{ background: bulkColor }} /> Bulk
-        <span className="swatch" style={{ background: dissociatedColor }} /> Dissociated
         <span className="dash" /> Top of contact layer
         <span className="counts" ref={summary} />
       </p>

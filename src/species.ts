@@ -50,6 +50,7 @@ export interface WaterFilter {
   species: Species[]
   selected: ReadonlySet<number>
   contactOnly: boolean
+  showDissociated: boolean
 }
 
 /** How one water is drawn in one frame. */
@@ -65,12 +66,12 @@ export interface WaterLook {
 export function waterLooks(
   { codes, oxygens }: Trajectory,
   frame: number,
-  { species, selected, contactOnly }: WaterFilter,
+  { species, selected, contactOnly, showDissociated }: WaterFilter,
 ): WaterLook[] {
   const colors = new Map(species.map(({ id, color }) => [id, color]))
   const start = frame * oxygens.length
   return Array.from(codes.subarray(start, start + oxygens.length), (code): WaterLook => {
-    if (code === DISSOCIATED) return { kind: 'dissociated', color: dissociatedColor, visible: true, faint: false }
+    if (code === DISSOCIATED) return { kind: 'dissociated', color: dissociatedColor, visible: showDissociated, faint: false }
     const saved = code & (CONTACT - 1)
     const state = isPartiallyBulk(saved) ? PARTIALLY_BULK : saved
     const contact = (code & CONTACT) !== 0
@@ -87,3 +88,6 @@ export function waterLooks(
     }
   })
 }
+
+/** Whether any water is dissociated in any frame. */
+export const hasDissociation = ({ codes }: Trajectory) => codes.includes(DISSOCIATED)
