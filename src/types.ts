@@ -38,7 +38,12 @@ interface XY<Field> extends Heatmap<Field> {
   maskAbove: number
   contactBounds: Vec2
   source: string
+  /** Replicas were lined up with the top surface layer before pooling. */
+  realigned?: boolean
 }
+
+/** Element, x, y and depth below the highest atom, in Å, in the P(x, y) frame. */
+export type SurfaceAtom = [element: string, x: number, y: number, depth: number]
 
 interface Height<Field> extends Distribution<Field> {
   z: number[]
@@ -61,7 +66,7 @@ export type OrientationData = Heatmap<Float32Array>
 
 /** Heatmap data tagged with its geometry. */
 export type HeatmapSource =
-  | { view: 'xy'; data: XYData }
+  | { view: 'xy'; data: XYData; surface: SurfaceAtom[] }
   | { view: 'orientation'; data: OrientationData }
 
 export interface InterfaceEntry {
@@ -72,6 +77,8 @@ export interface InterfaceEntry {
   partiallyBulk?: number
   /** Upper edge of the contact layer, in Å above the surface. */
   contactTop?: number
+  /** Starting surface structure, one primitive cell. Absent if P(x, y) is not shown. */
+  surface?: SurfaceAtom[]
 }
 
 export interface Family {

@@ -26,8 +26,10 @@ PROJECT = Path(os.environ.get(
 PLOTS = PROJECT / "calculations/gen_9_work/RDF_species_analysis/plots"
 sys.path.insert(0, str(PLOTS))
 import RDF_states_dossier as dossier
+import surface_xy
 
 
+REFERENCE_TOLERANCE = 0.1  # Å. Matches the saved XY analysis.
 CUTOFF = 0.1  # Waters per nm². Apply before rounding for display.
 
 
@@ -53,6 +55,29 @@ def heatmap(total, states, edges, sigma, mode):
     }
 
 
+def load_slab(material):
+    """Load the starting structure that the registry dots come from."""
+    directory = dossier.TRAJECTORIES / material.metadata["replicas"][0]
+    path = directory / f"{material.name}.pdb"
+    if not path.is_file():
+        path = sorted(directory.glob("*.pdb"))[0]
+    return dossier.ase.io.read(path, format="proteindatabank")
+
+
+def reference_energies(material, states, kbt):
+    """Free energies of the entirely contact-layer panels, which set the family color scale."""
+    fields = [states[code] for code in dossier.selected_states(material, dossier.CONTACT)]
+    fields.append(np.sum([states[code] for code in dossier.CONTACT if code in states], axis=0))
+    energies = []
+    for counts in fields:
+        if counts.sum() <= 0:
+            continue
+        smooth = gaussian_filter(counts.astype(float), dossier.XY_SMOOTH_SIGMA, mode="wrap")
+        energy = kbt * (np.log(smooth.max()) - np.log(np.maximum(smooth, np.finfo(float).tiny)))
+        energies.append(energy[energy <= dossier.XY_WHITE_ABOVE_MEV])
+    return energies
+
+
 def xy_distribution(material):
     if material.xy_path is None:
         raise ValueError(material.note)
@@ -66,12 +91,23 @@ def xy_distribution(material):
         origin = data["origin_shift"]
         temperature = float(data["temperature"])
         contact_bounds = data["contact_z_bounds"].tolist()
+    sliding = material.name in surface_xy.SLIDING
+    slab = load_slab(material)
+    if sliding:
+        rebuilt = surface_xy.realigned_counts(
+            material, slab, PLOTS.parent / "visualisation/new_rdf_species_ovito_trajectories",
+            REFERENCE_TOLERANCE)
+        states = {code: rebuilt[int(code)] for code in states}
     rotation = dossier.XY_ROTATIONS.get(material.name, 0.0)
     x, y = dossier.rotate_xy(cell[:, 0], cell[:, 1], rotation)
     geometry = dossier.xy_fields(material, dossier.CONTACT,
                                   dossier.selected_states(material, dossier.CONTACT))
-    reference = [field.compressed() for field in geometry["fields"].values()
-                 if field is not None]
+    kbt = 1000 * dossier.KB_EV_PER_K * temperature
+    if sliding:
+        reference = reference_energies(material, states, kbt)
+    else:
+        reference = [field.compressed() for field in geometry["fields"].values()
+                     if field is not None]
     result = heatmap(np.sum(list(states.values()), axis=0), states, edges,
                      dossier.XY_SMOOTH_SIGMA, "wrap")
     result.update(
@@ -79,13 +115,17 @@ def xy_distribution(material):
         registry=geometry["registry"].tolist(),
         shifts=dossier.xy_tile_shifts(geometry),
         area=float(abs(np.linalg.det(cell))),
-        kbt=1000 * dossier.KB_EV_PER_K * temperature,
+        kbt=kbt,
         limit=dossier.XY_LIMIT,
         maskAbove=dossier.XY_WHITE_ABOVE_MEV,
         contactBounds=contact_bounds,
         source=str(material.xy_path.relative_to(PROJECT)),
     )
-    return result, reference
+    if sliding:
+        result["realigned"] = True
+    surface = surface_xy.surface_atoms(
+        slab, cell, origin, lambda x, y: dossier.rotate_xy(x, y, rotation))
+    return result, reference, surface
 
 
 def orientation_distribution(material, kbt):
@@ -143,16 +183,16 @@ def contact_species(material):
 
 def export_interface(material):
     bundle = {"id": material.name, "errors": {}, "species": []}
-    xy_reference, z_reference = [], 0.0
+    xy_reference, z_reference, surface = [], 0.0, None
     if material.counts is None:
         bundle["errors"] = dict.fromkeys(("xy", "height", "orientation"), material.note)
-        return bundle, xy_reference, z_reference
+        return bundle, xy_reference, z_reference, surface
 
     bundle["species"] = contact_species(material)
     bundle["source"] = str(material.path.relative_to(PROJECT))
     bundle["replicas"] = material.metadata["replicas"]
     try:
-        bundle["xy"], xy_reference = xy_distribution(material)
+        bundle["xy"], xy_reference, surface = xy_distribution(material)
     except (ValueError, OSError, KeyError) as error:
         bundle["errors"]["xy"] = str(error)
     try:
@@ -165,7 +205,12 @@ def export_interface(material):
         bundle["orientation"] = orientation_distribution(material, kbt)
     except (ValueError, OSError, KeyError) as error:
         bundle["errors"]["orientation"] = str(error)
-    return bundle, xy_reference, z_reference
+    if material.name in surface_xy.RECONSTRUCTED:
+        # The map still counts towards the family color scale, but is never exported.
+        bundle.pop("xy", None)
+        bundle["errors"]["xy"] = surface_xy.RECONSTRUCTED_NOTE
+        surface = None
+    return bundle, xy_reference, z_reference, surface
 
 
 def save(path, data):
@@ -198,7 +243,7 @@ def export(output, pilot):
             if pilot and name not in ("graphene_", "Pt_111", "NaCl_"):
                 continue
             material = dossier.load_material(name)
-            bundle, xy_reference, z_max = export_interface(material)
+            bundle, xy_reference, z_max, surface = export_interface(material)
             raw = encode(bundle)
             revision = hashlib.sha256(raw).hexdigest()[:12]
             filename = f"{name}.{revision}.json.gz"
@@ -209,6 +254,8 @@ def export(output, pilot):
                 densities = contact_densities(material)
                 entry["partiallyBulk"] = sum(densities.get(code, 0.0) for code in dossier.PARTIAL)
                 entry["contactTop"] = material.metadata["contact_bounds_A"][1]
+            if surface:
+                entry["surface"] = surface
             entries.append(entry)
             if name in names:
                 xy_references.extend(xy_reference)

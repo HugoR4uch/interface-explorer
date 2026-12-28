@@ -85,7 +85,7 @@ function App() {
   let population = views[view].population
   if (view === 'xy' && plot && 'draw' in plot && bundle?.xy) {
     const [min, max] = bundle.xy.contactBounds.map((value) => Number(value.toFixed(2)))
-    population += ` (${min}–${max} Å)`
+    population += ` (${min}–${max} Å) · Surface: starting structure`
   }
 
   function chooseInterface(id: string) {

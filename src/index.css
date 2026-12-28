@@ -85,10 +85,14 @@ h2 { margin: 0 0 5px; font-size: 1.25rem; letter-spacing: -.02em; }
 .segmented { display: flex; padding: 3px; gap: 3px; border: 1px solid var(--line); border-radius: 7px; background: #f6f8f8; }
 .segmented button { border: 1px solid transparent; border-radius: 5px; background: transparent; font-size: .76rem; padding: 5px 9px; color: var(--muted); }
 .segmented button[aria-pressed="true"] { color: var(--accent); background: var(--paper); border-color: #d4e0e0; }
-.chart-stage { display: grid; place-items: center; min-height: clamp(320px, 46vw, 460px); padding: 5px 15px 8px; }
+.chart-stage { container-type: inline-size; display: grid; place-items: center; min-height: clamp(320px, 46vw, 460px); padding: 5px 15px 8px; }
 .chart-stage canvas { width: 100%; height: clamp(310px, 46vw, 443px); display: block; }
 .chart-stage[data-view="height"] canvas { height: clamp(290px, 36vw, 368px); }
 .chart-stage[data-view="height"] { min-height: clamp(300px, 36vw, 385px); }
+/* Room for the surface below the map. charts.ts stacks them when taller than wide. */
+@container (max-width: 640px) {
+  .chart-stage[data-view="xy"] canvas { height: calc(200cqw - 100px); min-height: 101cqw; }
+}
 .plot-status { margin: 0; color: var(--muted); font-size: .88rem; text-align: center; }
 
 .species-section { border-top: 1px solid var(--line); padding: 16px 23px 19px; }

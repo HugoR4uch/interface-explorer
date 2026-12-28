@@ -1,4 +1,14 @@
-import type { HeatmapSource, HeightData, Mode, RGB, Values, Vec2 } from './types'
+import { elementStyle } from './elements'
+import type {
+  HeatmapSource,
+  HeightData,
+  Mode,
+  RGB,
+  SurfaceAtom,
+  Values,
+  Vec2,
+  XYData,
+} from './types'
 
 const ink = '#263740'
 const muted = '#596e77'
@@ -259,6 +269,124 @@ function colorbar(
   text(ctx, label, x, box.y - 12, 'left', ink)
 }
 
+/** Cell outlines and rings on the topmost atoms, shared by the map and the surface. */
+function drawRegistry(
+  ctx: CanvasRenderingContext2D,
+  xy: XYData,
+  matrices: DOMMatrix[],
+  mapX: Scale,
+  mapY: Scale,
+  cellColor: string,
+  ringColor: string,
+) {
+  const cell = new Path2D()
+  cell.rect(0, 0, 1, 1)
+  const outlines = new Path2D()
+  for (const matrix of matrices) outlines.addPath(cell, matrix)
+  ctx.strokeStyle = cellColor
+  ctx.lineWidth = 0.6
+  ctx.stroke(outlines)
+  ctx.strokeStyle = ringColor
+  for (const [sx, sy] of xy.shifts) {
+    for (const [x, y] of xy.registry) {
+      ctx.beginPath()
+      ctx.arc(mapX(x + sx), mapY(y + sy), 2.2, 0, 2 * Math.PI)
+      ctx.stroke()
+    }
+  }
+}
+
+// Drawn atom size relative to the covalent radius, as in the project's surface maps.
+const ATOM_SCALE = 0.78
+// Atoms this close to the top, in Å, are drawn at full strength. Deeper ones fade.
+const TOP_LAYER = 0.35
+const FADE_LENGTH = 1.7
+const FAINTEST = 0.16
+
+function blend([r, g, b]: RGB, target: number, amount: number): string {
+  const mix = (value: number) => Math.round(value + (target - value) * amount)
+  return `rgb(${mix(r)},${mix(g)},${mix(b)})`
+}
+
+/** Draw the surface from above, with deeper layers fading into the background. */
+function drawSurface(
+  ctx: CanvasRenderingContext2D,
+  box: Box,
+  xy: XYData,
+  surface: SurfaceAtom[],
+  matrices: DOMMatrix[],
+  mapX: Scale,
+  mapY: Scale,
+  scale: number,
+) {
+  const [u, v] = xy.axes
+  const atoms = surface.flatMap(([element, x, y, depth]) => {
+    const style = elementStyle(element)
+    const radius = ATOM_SCALE * style.radius
+    const copies = []
+    // Include atoms centred outside the plot that still reach into it.
+    const reach = xy.limit + radius
+    for (let i = -6; i <= 6; i++) {
+      for (let j = -6; j <= 6; j++) {
+        const cx = x + i * u[0] + j * v[0]
+        const cy = y + i * u[1] + j * v[1]
+        if (Math.abs(cx) > reach || Math.abs(cy) > reach) continue
+        copies.push({ x: cx, y: cy, depth, radius, color: style.color })
+      }
+    }
+    return copies
+  })
+  // Deepest first; within a layer, large atoms first so small ones stay visible.
+  const layer = (depth: number) => Math.round(depth / 0.3)
+  atoms.sort((a, b) => layer(b.depth) - layer(a.depth) || b.radius - a.radius)
+
+  ctx.save()
+  clipPlot(ctx, box)
+  ctx.fillStyle = '#fbfcfc'
+  ctx.fillRect(box.x, box.y, box.w, box.h)
+  for (const { x, y, depth, radius, color } of atoms) {
+    const strength = Math.max(FAINTEST, Math.exp(-Math.max(0, depth - TOP_LAYER) / FADE_LENGTH))
+    const cx = mapX(x)
+    const cy = mapY(y)
+    const r = radius * scale
+    // Blend towards white rather than using opacity, so covered atoms do not show through.
+    const fade = (rgb: RGB, target: number, amount: number): string => {
+      const shaded = rgb.map((value) => value + (target - value) * amount) as RGB
+      return blend(shaded, 251, 1 - strength)
+    }
+    const shading = ctx.createRadialGradient(cx - 0.35 * r, cy - 0.4 * r, 0.05 * r, cx, cy, r)
+    shading.addColorStop(0, fade(color, 255, 0.6))
+    shading.addColorStop(0.45, fade(color, 255, 0.08))
+    shading.addColorStop(1, fade(color, 0, 0.2))
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, 2 * Math.PI)
+    ctx.fillStyle = shading
+    ctx.fill()
+    ctx.strokeStyle = fade(color, 0, 0.55)
+    ctx.lineWidth = 0.8
+    ctx.stroke()
+  }
+  drawRegistry(ctx, xy, matrices, mapX, mapY, '#26374070', '#263740')
+  ctx.restore()
+
+  // Element key, from the top layer down.
+  ctx.font = numberFont
+  let x = box.x + box.w
+  for (const element of [...new Set(surface.map(([name]) => name))].reverse()) {
+    text(ctx, element, x, box.y - 12, 'right', ink)
+    x -= ctx.measureText(element).width + 10
+    ctx.beginPath()
+    ctx.arc(x, box.y - 16, 4, 0, 2 * Math.PI)
+    ctx.fillStyle = blend(elementStyle(element).color, 255, 0.05)
+    ctx.fill()
+    ctx.strokeStyle = muted
+    ctx.lineWidth = 0.8
+    ctx.stroke()
+    x -= 13
+  }
+  text(ctx, 'Surface', box.x, box.y - 12, 'left', ink)
+}
+
 export function drawHeatmap(
   canvas: HTMLCanvasElement,
   source: HeatmapSource,
@@ -269,19 +397,41 @@ export function drawHeatmap(
   const { ctx, width, height } = prepare(canvas)
   const { shape, kbt } = source.data
   const xy = source.view === 'xy' ? source.data : null
+  const surface = source.view === 'xy' && source.surface.length ? source.surface : null
   const isXY = xy !== null
   const aspect = isXY ? 1 : 1.65
-  const w = Math.min(width - 136, (height - 72) * aspect)
+  // The surface sits beside the map, or below it when the canvas is taller than wide.
+  const stack = surface !== null && height > width
+  const beside = surface !== null && !stack
+  const w = beside
+    ? Math.min((width - 200) / 2, height - 72)
+    : Math.min(width - 136, ((stack ? height / 2 : height) - 72) * aspect)
   const h = w / aspect
-  const box = { x: (width - w) / 2 - 14, y: (height - h) / 2 - 7, w, h }
+  const box = {
+    x: beside ? (width - 2 * w - 200) / 2 + 54 : (width - w) / 2 - 14,
+    y: ((stack ? height / 2 : height) - h) / 2 - 7,
+    w,
+    h,
+  }
   const [xmin, xmax] = xy ? [-xy.limit, xy.limit] : [0, 180]
   const [ymin, ymax] = xy ? [-xy.limit, xy.limit] : [0, 90]
   const scaleX = w / (xmax - xmin)
   const scaleY = -h / (ymax - ymin)
-  const mapX: Scale = (value) => box.x + (value - xmin) * scaleX
-  const mapY: Scale = (value) => box.y + h + (value - ymin) * scaleY
   const [u, v] = xy ? xy.axes : [[180, 0], [0, 90]]
   const shifts = xy ? xy.shifts : [[0, 0]]
+  const place = (area: Box) => {
+    const mapX: Scale = (value) => area.x + (value - xmin) * scaleX
+    const mapY: Scale = (value) => area.y + h + (value - ymin) * scaleY
+    // Each matrix maps the unit cell onto one periodic image in the plot.
+    const matrices = shifts.map(
+      ([sx, sy]) =>
+        new DOMMatrix([
+          u[0] * scaleX, u[1] * scaleY, v[0] * scaleX, v[1] * scaleY, mapX(sx), mapY(sy),
+        ]),
+    )
+    return { mapX, mapY, matrices }
+  }
+  const { mapX, mapY, matrices } = place(box)
   const reversed = mode === 'energy' && !isXY
   const bitmap = texture(shape, field, colors, reversed)
 
@@ -289,13 +439,6 @@ export function drawHeatmap(
   clipPlot(ctx, box)
   ctx.fillStyle = '#fff'
   ctx.fillRect(box.x, box.y, w, h)
-  // Each matrix maps the unit cell onto one periodic image in the plot.
-  const matrices = shifts.map(
-    ([sx, sy]) =>
-      new DOMMatrix([
-        u[0] * scaleX, u[1] * scaleY, v[0] * scaleX, v[1] * scaleY, mapX(sx), mapY(sy),
-      ]),
-  )
   ctx.imageSmoothingEnabled = false
   for (const { a, b, c, d, e, f } of matrices) {
     ctx.save()
@@ -317,21 +460,7 @@ export function drawHeatmap(
   }
 
   if (xy) {
-    const cell = new Path2D()
-    cell.rect(0, 0, 1, 1)
-    const outlines = new Path2D()
-    for (const matrix of matrices) outlines.addPath(cell, matrix)
-    ctx.strokeStyle = '#ffffff55'
-    ctx.lineWidth = 0.6
-    ctx.stroke(outlines)
-    ctx.strokeStyle = '#ffffffb0'
-    for (const [sx, sy] of shifts) {
-      for (const [x, y] of xy.registry) {
-        ctx.beginPath()
-        ctx.arc(mapX(x + sx), mapY(y + sy), 2.2, 0, 2 * Math.PI)
-        ctx.stroke()
-      }
-    }
+    drawRegistry(ctx, xy, matrices, mapX, mapY, '#ffffff55', '#ffffffb0')
   } else {
     ctx.strokeStyle = '#ffffffd9'
     ctx.lineWidth = 0.9
@@ -354,15 +483,19 @@ export function drawHeatmap(
   }
   ctx.restore()
 
-  axes(
-    ctx, box,
-    xy ? [-xy.limit, 0, xy.limit] : [0, 90, 180],
-    xy ? [-xy.limit, 0, xy.limit] : [0, 45, 90],
-    xy ? 'x (Å)' : 'Pitch θ (°)',
-    xy ? 'y (Å)' : 'Roll φ (°)',
-    mapX, mapY,
-  )
+  const xTicks = xy ? [-xy.limit, 0, xy.limit] : [0, 90, 180]
+  const yTicks = xy ? [-xy.limit, 0, xy.limit] : [0, 45, 90]
+  const xLabel = xy ? 'x (Å)' : 'Pitch θ (°)'
+  const yLabel = xy ? 'y (Å)' : 'Roll φ (°)'
+  axes(ctx, box, xTicks, yTicks, xLabel, yLabel, mapX, mapY)
   colorbar(ctx, box, colors, field, mode, isXY, kbt, reversed)
+
+  if (xy && surface) {
+    const panel = stack ? { ...box, y: box.y + height / 2 } : { ...box, x: box.x + w + 136 }
+    const view = place(panel)
+    drawSurface(ctx, panel, xy, surface, view.matrices, view.mapX, view.mapY, scaleX)
+    axes(ctx, panel, xTicks, yTicks, xLabel, yLabel, view.mapX, view.mapY)
+  }
 }
 
 export function drawHeight(

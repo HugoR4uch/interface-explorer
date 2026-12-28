@@ -25,3 +25,5 @@ dist-ssr
 
 # Trajectories are exported locally until their storage is decided
 public/data/trajectories
+
+__pycache__/

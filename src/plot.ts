@@ -29,6 +29,9 @@ export const views: Record<Tab, { formula: string; tab: string; title: string; p
   },
 }
 
+const realignedNote =
+  'This surface slides during the simulation, so every frame was lined up with its top layer.'
+
 /** Either something to draw, or a message explaining why there is nothing. */
 export type Plot =
   | { draw: Draw; label: string; note: string }
@@ -36,7 +39,7 @@ export type Plot =
 
 export function buildPlot(
   bundle: Bundle,
-  { name, contactTop }: InterfaceEntry,
+  { name, contactTop, surface }: InterfaceEntry,
   family: Family,
   palette: Manifest['palette'],
   view: View,
@@ -76,7 +79,9 @@ export function buildPlot(
   }
 
   const source: HeatmapSource =
-    view === 'xy' ? { view, data: bundle.xy! } : { view, data: bundle.orientation! }
+    view === 'xy'
+      ? { view, data: bundle.xy!, surface: surface ?? [] }
+      : { view, data: bundle.orientation! }
   const field = heatmapValues(
     source,
     contributing.map(({ id }) => data.states[id]),
@@ -87,6 +92,6 @@ export function buildPlot(
   return {
     draw: (canvas) => drawHeatmap(canvas, source, field, palette, mode),
     label: `${label}, ${mode === 'energy' ? 'relative free energy' : 'probability density'}`,
-    note: missing,
+    note: missing || (view === 'xy' && bundle.xy!.realigned ? realignedNote : ''),
   }
 }
