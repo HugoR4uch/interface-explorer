@@ -4,30 +4,30 @@ import type { Bundle, Species, Trajectory } from './types'
 export const OTHER_SPECIES = -1
 
 /** ID of the group that replaces every partially bulk species. */
-export const IN_TRANSIT = 100
-const inTransitColor = '#e66100'
+export const PARTIALLY_BULK = 100
+const partiallyBulkColor = '#e66100'
 
-/** Partially bulk: at least one atom is bulk, but not all three (state 17). */
-const isInTransit = (state: number) => state >= 6 && state <= 16
+/** At least one atom is bulk, but not all three (state 17). */
+const isPartiallyBulk = (state: number) => state >= 6 && state <= 16
 
 function groupStates<T extends { total: Float32Array; states: Record<string, Float32Array> }>(data: T): T {
   const states: Record<string, Float32Array> = {}
   for (const [code, field] of Object.entries(data.states)) {
-    if (!isInTransit(Number(code))) {
+    if (!isPartiallyBulk(Number(code))) {
       states[code] = field
       continue
     }
-    const sum = (states[IN_TRANSIT] ??= new Float32Array(field.length))
+    const sum = (states[PARTIALLY_BULK] ??= new Float32Array(field.length))
     for (let i = 0; i < field.length; i++) sum[i] += field[i]
   }
   return { ...data, states }
 }
 
-/** Merge all in-transit species, including those below the density cutoff, into one. */
-export function groupInTransit(bundle: Bundle, density: number | undefined): Bundle {
-  const species = bundle.species.filter(({ id }) => !isInTransit(id))
+/** Merge all partially bulk species, including those below the density cutoff, into one. */
+export function groupPartiallyBulk(bundle: Bundle, density: number | undefined): Bundle {
+  const species = bundle.species.filter(({ id }) => !isPartiallyBulk(id))
   if (density) {
-    species.push({ id: IN_TRANSIT, name: 'In transit', density, color: inTransitColor, dash: [] })
+    species.push({ id: PARTIALLY_BULK, name: 'Partially bulk', density, color: partiallyBulkColor, dash: [] })
     species.sort((a, b) => b.density - a.density)
   }
   return {
@@ -57,6 +57,8 @@ export interface WaterLook {
   kind: 'contact' | 'bulk' | 'dissociated'
   color: string
   visible: boolean
+  /** Drawn smaller, as background. */
+  faint: boolean
 }
 
 /** Decide how each water in a frame looks, in the order of `trajectory.oxygens`. */
@@ -68,15 +70,20 @@ export function waterLooks(
   const colors = new Map(species.map(({ id, color }) => [id, color]))
   const start = frame * oxygens.length
   return Array.from(codes.subarray(start, start + oxygens.length), (code): WaterLook => {
-    if (code === DISSOCIATED) return { kind: 'dissociated', color: dissociatedColor, visible: true }
-    if (!(code & CONTACT)) return { kind: 'bulk', color: bulkColor, visible: !contactOnly }
+    if (code === DISSOCIATED) return { kind: 'dissociated', color: dissociatedColor, visible: true, faint: false }
     const saved = code & (CONTACT - 1)
-    const state = isInTransit(saved) ? IN_TRANSIT : saved
+    const state = isPartiallyBulk(saved) ? PARTIALLY_BULK : saved
+    const contact = (code & CONTACT) !== 0
+    // Partially bulk water keeps its colour on both sides of the contact-layer edge.
+    if (!contact && state !== PARTIALLY_BULK) {
+      return { kind: 'bulk', color: bulkColor, visible: !contactOnly, faint: true }
+    }
     const id = colors.has(state) ? state : OTHER_SPECIES
     return {
-      kind: 'contact',
+      kind: contact ? 'contact' : 'bulk',
       color: colors.get(state) ?? otherColor,
-      visible: selected.size === 0 || selected.has(id),
+      visible: (contact || !contactOnly) && (selected.size === 0 || selected.has(id)),
+      faint: false,
     }
   })
 }

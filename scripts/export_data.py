@@ -207,7 +207,8 @@ def export(output, pilot):
             entry = {"id": name, "name": material.label, "file": filename}
             if material.counts is not None:
                 densities = contact_densities(material)
-                entry["inTransit"] = sum(densities.get(code, 0.0) for code in dossier.PARTIAL)
+                entry["partiallyBulk"] = sum(densities.get(code, 0.0) for code in dossier.PARTIAL)
+                entry["contactTop"] = material.metadata["contact_bounds_A"][1]
             entries.append(entry)
             if name in names:
                 xy_references.extend(xy_reference)

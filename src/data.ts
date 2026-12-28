@@ -1,4 +1,4 @@
-import { groupInTransit } from './species'
+import { groupPartiallyBulk } from './species'
 import type { Bundle, InterfaceEntry, Manifest, Trajectory } from './types'
 
 const CACHE_SIZE = 4
@@ -59,7 +59,7 @@ export async function loadBundle(entry: InterfaceEntry, signal: AbortSignal): Pr
       height: raw.height && decode(raw.height),
       orientation: raw.orientation && decode(raw.orientation),
     }
-    bundle = groupInTransit(decoded, entry.inTransit)
+    bundle = groupPartiallyBulk(decoded, entry.partiallyBulk)
   }
   // Re-insert so the map stays ordered from least to most recently used.
   cache.delete(entry.id)

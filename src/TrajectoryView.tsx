@@ -121,8 +121,9 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
         </button>
       </div>
       <p className="trajectory-key">
-        <span className="swatch" style={{ background: bulkColor }} /> Beyond the contact layer
+        <span className="swatch" style={{ background: bulkColor }} /> Bulk
         <span className="swatch" style={{ background: dissociatedColor }} /> Dissociated
+        <span className="dash" /> Top of contact layer
         <span className="counts" ref={summary} />
       </p>
     </div>

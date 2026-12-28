@@ -68,8 +68,10 @@ export interface InterfaceEntry {
   id: string
   name: string
   file: string
-  /** Contact-layer density of all in-transit waters together, in waters per nm². */
-  inTransit?: number
+  /** Contact-layer density of all partially bulk waters together, in waters per nm². */
+  partiallyBulk?: number
+  /** Upper edge of the contact layer, in Å above the surface. */
+  contactTop?: number
 }
 
 export interface Family {
@@ -101,6 +103,8 @@ export interface Trajectory {
   /** Å per integer step in `positions`. */
   resolution: number
   cell: [number, number, number][]
+  /** Height of the contact layer's upper edge in each frame, in cell coordinates (Å). */
+  contactTop: number[]
   elements: string[]
   /** Atom indices of the water oxygens, and of every hydrogen from the liquid. */
   oxygens: number[]

@@ -125,6 +125,7 @@ h3 { margin: 0; font-size: .9rem; }
 .player button[aria-pressed="true"] { background: var(--accent-pale); border-color: #94bdc0; color: #004d57; }
 .trajectory-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 2px 8px 6px; color: var(--muted); font-size: .75rem; }
 .trajectory-key .swatch:not(:first-child) { margin-left: 8px; }
+.dash { width: 18px; margin-left: 8px; border-top: 2px dashed var(--ink); }
 .counts { margin-left: auto; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 790px) {

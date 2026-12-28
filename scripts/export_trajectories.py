@@ -115,6 +115,15 @@ def build(name, replica):
         if loose.size:
             parents[frame, loose] = nearest_oxygen(positions[frame], cell, hydrogens[loose], oxygens)
 
+    # Saved oxygen heights are relative to a surface that moves from frame to frame.
+    with np.load(folder / f"{name}_{replica}_geometry.npz", allow_pickle=False) as data:
+        heights = data["O_z_A"]
+    surface = positions[:, water, 2] - heights
+    low, high = json.loads((folder / "metadata.json").read_text())["contact_bounds_A"]
+    within = (heights >= low) & (heights <= high)
+    if np.nanmax(np.ptp(surface, axis=1)) > 0.001 or not np.array_equal(within[intact], contact[intact]):
+        raise ValueError(f"{name}: contact-layer limits disagree with the saved flags")
+
     wrapped = wrap(positions, cell)
     steps = np.round(wrapped / RESOLUTION)
     if np.abs(steps).max() > 32767:
@@ -132,6 +141,7 @@ def build(name, replica):
         "picoseconds": round(float(interval[0] * SAVED_FRAME_PS), 6),
         "resolution": RESOLUTION,
         "cell": cell.tolist(),
+        "contactTop": np.round(surface.mean(axis=1) + high, 3).tolist(),
         "elements": elements.tolist(),
         "oxygens": water.tolist(),
         "hydrogens": hydrogens.tolist(),

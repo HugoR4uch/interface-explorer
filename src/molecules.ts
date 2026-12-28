@@ -1,5 +1,5 @@
 import * as $3Dmol from '3dmol'
-import type { AtomSpec, GLModel, GLViewer } from '3dmol'
+import type { AtomSpec, GLModel, GLShape, GLViewer } from '3dmol'
 import { dissociatedColor, waterLooks } from './species'
 import type { WaterFilter } from './species'
 import type { Trajectory } from './types'
@@ -24,6 +24,7 @@ export class Scene {
   private readonly substrate: [AtomSpec, AtomSpec['style']][]
   /** Position of each water oxygen in `trajectory.oxygens`, by atom index. */
   private readonly waterOf: Map<number, number>
+  private boundary: GLShape[] = []
 
   constructor(element: HTMLElement, trajectory: Trajectory) {
     this.trajectory = trajectory
@@ -56,13 +57,34 @@ export class Scene {
     }
   }
 
+  /** A cell corner, from 0 or 1 along each cell vector. */
+  private corner(i: number, j: number, k: number) {
+    const [x, y, z] = [0, 1, 2].map((axis) =>
+      [i, j, k].reduce((sum, n, v) => sum + n * this.trajectory.cell[v][axis], 0),
+    )
+    return { x, y, z }
+  }
+
+  /** Outline the top of the contact layer, which moves with the surface. */
+  private drawBoundary(frame: number) {
+    for (const shape of this.boundary) this.viewer.removeShape(shape)
+    const z = this.trajectory.contactTop[frame]
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => ({ ...this.corner(i, j, 0), z }))
+    this.boundary = corners.map((start, i) =>
+      this.viewer.addCylinder({
+        start,
+        end: corners[(i + 1) % 4],
+        radius: 0.05,
+        color: '#263740',
+        dashed: true,
+        dashLength: 0.5,
+        gapLength: 0.35,
+      }),
+    )
+  }
+
   private drawCell() {
-    const corner = (i: number, j: number, k: number) => {
-      const [x, y, z] = [0, 1, 2].map((axis) =>
-        [i, j, k].reduce((sum, n, v) => sum + n * this.trajectory.cell[v][axis], 0),
-      )
-      return { x, y, z }
-    }
+    const corner = this.corner.bind(this)
     for (const a of [0, 1]) {
       for (const b of [0, 1]) {
         const edges = [
@@ -85,12 +107,12 @@ export class Scene {
 
     const looks = waterLooks(this.trajectory, frame, filter)
     const counts = { contact: 0, bulk: 0, dissociated: 0 }
-    looks.forEach(({ kind, color, visible }, water) => {
+    looks.forEach(({ kind, color, visible, faint }, water) => {
       counts[kind]++
       const atom = this.atoms[oxygens[water]]
       atom.bonds = []
       atom.bondOrder = []
-      if (visible) atom.style = look(color, kind === 'bulk' ? 0.25 : 0.4, kind === 'bulk' ? 0.07 : 0.12)
+      if (visible) atom.style = look(color, faint ? 0.25 : 0.4, faint ? 0.07 : 0.12)
     })
 
     const start = frame * hydrogens.length
@@ -101,13 +123,12 @@ export class Scene {
       const parent = parents[start + i]
       const water = this.waterOf.get(parent)
       // A hydrogen on the surface or on nothing has left its water.
-      const { kind, color, visible } =
+      const { color, visible, faint } =
         water === undefined
-          ? { kind: 'dissociated', color: dissociatedColor, visible: true }
+          ? { color: dissociatedColor, visible: true, faint: false }
           : looks[water]
       if (!visible) return
-      const bulk = kind === 'bulk'
-      atom.style = look(color, bulk ? 0.15 : 0.24, bulk ? 0.07 : 0.12)
+      atom.style = look(color, faint ? 0.15 : 0.24, faint ? 0.07 : 0.12)
       if (water === undefined) return
       const oxygen = this.atoms[parent]
       if (Math.hypot(atom.x! - oxygen.x!, atom.y! - oxygen.y!, atom.z! - oxygen.z!) > BOND_MAX) return
@@ -116,6 +137,7 @@ export class Scene {
       oxygen.bonds!.push(index)
       oxygen.bondOrder!.push(1)
     })
+    this.drawBoundary(frame)
     this.viewer.render()
     return counts
   }

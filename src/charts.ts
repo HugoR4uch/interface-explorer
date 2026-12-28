@@ -370,6 +370,7 @@ export function drawHeight(
   data: HeightData,
   selected: Curve[],
   yMax: number,
+  contactTop: number | undefined,
 ) {
   const { ctx, width, height } = prepare(canvas)
   const stack = width < 490
@@ -396,6 +397,13 @@ export function drawHeight(
     for (const z of xTicks) strokeLine(ctx, mapX(z), box.y, mapX(z), box.y + h)
     for (const density of yTicks) {
       strokeLine(ctx, box.x, mapY(density), box.x + w, mapY(density))
+    }
+    if (contactTop !== undefined) {
+      ctx.strokeStyle = muted
+      ctx.lineWidth = 1.2
+      ctx.setLineDash([5, 4])
+      strokeLine(ctx, mapX(contactTop), box.y, mapX(contactTop), box.y + h)
+      ctx.setLineDash([])
     }
     ctx.save()
     clipPlot(ctx, box)

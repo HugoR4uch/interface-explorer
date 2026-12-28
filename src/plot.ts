@@ -1,6 +1,6 @@
 import { drawHeatmap, drawHeight, heatmapValues } from './charts'
 import type { Draw } from './Chart'
-import type { Bundle, Family, HeatmapSource, Manifest, Mode, Tab, View } from './types'
+import type { Bundle, Family, HeatmapSource, InterfaceEntry, Manifest, Mode, Tab, View } from './types'
 
 export const views: Record<Tab, { formula: string; tab: string; title: string; population: string }> = {
   xy: {
@@ -36,7 +36,7 @@ export type Plot =
 
 export function buildPlot(
   bundle: Bundle,
-  name: string,
+  { name, contactTop }: InterfaceEntry,
   family: Family,
   palette: Manifest['palette'],
   view: View,
@@ -60,15 +60,18 @@ export function buildPlot(
 
   if (view === 'height') {
     const height = bundle.height!
+    const edge = contactTop
+      ? `Dashed line: top of the contact layer, ${contactTop.toFixed(2)} Å above the surface.`
+      : ''
     const curves = contributing.map(({ id, color, dash }) => ({
       field: height.states[id],
       color,
       dash,
     }))
     return {
-      draw: (canvas) => drawHeight(canvas, height, curves, family.zMax),
+      draw: (canvas) => drawHeight(canvas, height, curves, family.zMax, contactTop),
       label: [label, ...contributing.map((item) => item.name)].join('; '),
-      note: missing,
+      note: missing || edge,
     }
   }
 

@@ -73,7 +73,7 @@ function App() {
   const plot = useMemo<Plot | undefined>(
     () =>
       manifest && bundle && family && entry && view !== 'visualisation'
-        ? buildPlot(bundle, entry.name, family, manifest.palette, view, mode, selected)
+        ? buildPlot(bundle, entry, family, manifest.palette, view, mode, selected)
         : undefined,
     [manifest, bundle, family, entry, view, mode, selected],
   )
