@@ -9,6 +9,8 @@ npm run build    # type-check and build the static site into dist/
 npm run lint
 ```
 
+Pushing does not publish the site. `.github/workflows/publish.yml` deploys it to GitHub Pages, and only when run by hand from the Actions tab.
+
 `dist/` can be served by any static web server. The browser loads one interface at a time from `public/data/`.
 
 ## Layout
