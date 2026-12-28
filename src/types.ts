@@ -1,4 +1,6 @@
 export type View = 'xy' | 'height' | 'orientation'
+/** Every tab: the plots, plus the 3D trajectory viewer. */
+export type Tab = View | 'visualisation'
 export type Mode = 'energy' | 'probability'
 export type Vec2 = [number, number]
 export type RGB = [number, number, number]
@@ -83,4 +85,28 @@ export interface Manifest {
   cutoff: number
   palette: RGB[]
   families: Family[]
+}
+
+export interface Trajectory {
+  id: string
+  replica: number
+  frames: number
+  /** Saved-frame number of the first frame, and the step between frames. */
+  firstFrame: number
+  frameStep: number
+  /** Time between frames. */
+  picoseconds: number
+  /** Å per integer step in `positions`. */
+  resolution: number
+  cell: [number, number, number][]
+  elements: string[]
+  /** Atom indices of the water oxygens, and of every hydrogen from the liquid. */
+  oxygens: number[]
+  hydrogens: number[]
+  /** frames × atoms × 3 */
+  positions: Int16Array
+  /** frames × oxygens: species code, plus 32 in the contact layer; 255 if dissociated. */
+  codes: Uint8Array
+  /** frames × hydrogens: atom index of the bonded oxygen, or -1. */
+  parents: Int16Array
 }

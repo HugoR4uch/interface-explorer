@@ -1,8 +1,8 @@
 import { drawHeatmap, drawHeight, heatmapValues } from './charts'
 import type { Draw } from './Chart'
-import type { Bundle, Family, HeatmapSource, Manifest, Mode, View } from './types'
+import type { Bundle, Family, HeatmapSource, Manifest, Mode, Tab, View } from './types'
 
-export const views: Record<View, { formula: string; tab: string; title: string; population: string }> = {
+export const views: Record<Tab, { formula: string; tab: string; title: string; population: string }> = {
   xy: {
     formula: 'P(x, y)',
     tab: 'Lateral position',
@@ -20,6 +20,12 @@ export const views: Record<View, { formula: string; tab: string; title: string; 
     tab: 'Orientation',
     title: 'Water orientation',
     population: 'Interfacial water with valid pitch and roll · Includes partially bulk species',
+  },
+  visualisation: {
+    formula: '3D',
+    tab: 'Visualisation',
+    title: 'Trajectory',
+    population: 'Atoms wrapped into the unit cell',
   },
 }
 

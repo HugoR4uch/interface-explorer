@@ -19,6 +19,7 @@ Pushing does not publish the site. `.github/workflows/publish.yml` deploys it to
 - `src/plot.ts`: turns the current selection into a plot or a message
 - `src/charts.ts`: canvas drawing
 - `src/data.ts`: loading, decoding and caching the data bundles
+- `src/TrajectoryView.tsx`, `src/molecules.ts`: the 3D trajectory viewer, built on 3Dmol.js
 - `scripts/export_data.py`: builds `public/data/` from the simulation analysis
 
 ## Reading the plots
@@ -38,3 +39,13 @@ python scripts/export_data.py
 ```
 
 The export reads the RDF dossier and its caches from the tartine project. Set `TARTINE_PROJECT` if that project has moved. To try it on three interfaces without touching the app's data, add `--pilot --output /tmp/interface-explorer-pilot`. Files from earlier exports are not deleted.
+
+## Trajectories
+
+The Visualisation tab reads compact trajectories from `public/data/trajectories/`. They are not in git yet, so export them locally:
+
+```sh
+python scripts/export_trajectories.py Pt_111 graphene_ MgO_001
+```
+
+Each file holds all 601 frames of replica 1, 1 ps apart, at about 1 MB per interface. Every atom is wrapped into the cell in x and y, so a molecule crossing an edge is split and that O–H bond is not drawn. The export checks the species and contact-layer labels against the saved RDF analysis. Interfaces without a file show a message instead.

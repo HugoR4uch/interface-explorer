@@ -115,11 +115,23 @@ h3 { margin: 0; font-size: .9rem; }
 .selection { margin: 9px 0 0; line-height: 1.4; }
 .selection:empty { display: none; }
 
+.trajectory { width: 100%; }
+.molecules { position: relative; width: 100%; height: clamp(340px, 50vw, 540px); }
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px; font-size: .8rem; }
+.player input { flex: 1 1 160px; min-width: 0; accent-color: var(--accent); }
+.player output { min-width: 8.5em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.player button { background: var(--paper); border: 1px solid #d8e2e2; border-radius: 7px; padding: 6px 11px; }
+.player button:hover { border-color: #8db2b5; }
+.player button[aria-pressed="true"] { background: var(--accent-pale); border-color: #94bdc0; color: #004d57; }
+.trajectory-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 2px 8px 6px; color: var(--muted); font-size: .75rem; }
+.trajectory-key .swatch:not(:first-child) { margin-left: 8px; }
+.counts { margin-left: auto; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 790px) {
   .shell { width: calc(100% - 32px); margin: 27px auto; }
   .workspace { display: flex; flex-direction: column; gap: 11px; }
   .analyses, .card { width: 100%; }
-  .analyses [role="tablist"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .analyses [role="tablist"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .analyses button { padding: 8px 10px; }
 }
 

@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Chart } from './Chart'
 import { loadBundle, loadManifest } from './data'
 import { buildPlot, views } from './plot'
 import type { Plot } from './plot'
 import { SpeciesPicker } from './SpeciesPicker'
-import type { Bundle, Manifest, Mode, View } from './types'
+import { OTHER_SPECIES } from './species'
+import type { Bundle, Manifest, Mode, Tab } from './types'
 
-const viewOrder: View[] = ['xy', 'height', 'orientation']
+// Loads 3Dmol.js only when the tab is first opened.
+const TrajectoryView = lazy(() => import('./TrajectoryView'))
+
+const viewOrder: Tab[] = ['xy', 'height', 'orientation', 'visualisation']
 const modes: { id: Mode; label: string }[] = [
   { id: 'energy', label: 'Free energy' },
   { id: 'probability', label: 'Probability' },
@@ -20,10 +24,10 @@ function App() {
   const [interfaceId, setInterfaceId] = useState('')
   // Tagged with the interface it belongs to, so a stale result is never shown.
   const [result, setResult] = useState<{ id: string; bundle?: Bundle; error?: string }>()
-  const [view, setView] = useState<View>('xy')
+  const [view, setView] = useState<Tab>('xy')
   const [mode, setMode] = useState<Mode>('energy')
   const [selected, setSelected] = useState(noSpecies)
-  const tabs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({})
+  const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
 
   useEffect(() => {
     const request = new AbortController()
@@ -68,11 +72,15 @@ function App() {
   const error = catalogError || current?.error
   const plot = useMemo<Plot | undefined>(
     () =>
-      manifest && bundle && family && entry
+      manifest && bundle && family && entry && view !== 'visualisation'
         ? buildPlot(bundle, entry.name, family, manifest.palette, view, mode, selected)
         : undefined,
     [manifest, bundle, family, entry, view, mode, selected],
   )
+
+  const is3D = view === 'visualisation'
+  // Rare species can only be picked in the 3D view, so the plots ignore that choice.
+  const shown = is3D ? selected : new Set([...selected].filter((id) => id !== OTHER_SPECIES))
 
   let population = views[view].population
   if (view === 'xy' && plot && 'draw' in plot && bundle?.xy) {
@@ -178,7 +186,7 @@ function App() {
               <h2>{views[view].title}</h2>
               <p className="population">{population}</p>
             </div>
-            {view !== 'height' && (
+            {view !== 'height' && !is3D && (
               <div className="segmented" role="group" aria-label="Heatmap quantity">
                 {modes.map(({ id, label }) => (
                   <button
@@ -193,12 +201,21 @@ function App() {
               </div>
             )}
           </div>
-          <div className="chart-stage" data-view={view} aria-busy={!plot && !error}>
-            {plot && 'draw' in plot ? (
+          <div className="chart-stage" data-view={view} aria-busy={!plot && !error && !(is3D && bundle)}>
+            {is3D && bundle && !error ? (
+              <Suspense fallback={<p className="plot-status">Loading 3D viewer…</p>}>
+                <TrajectoryView
+                  key={interfaceId}
+                  id={interfaceId}
+                  species={bundle.species}
+                  selected={selected}
+                />
+              </Suspense>
+            ) : plot && 'draw' in plot ? (
               <Chart draw={plot.draw} label={plot.label} />
             ) : (
               <p className="plot-status" role="status">
-                {error || plot?.message || 'Loading interface data…'}
+                {error || (plot && 'message' in plot && plot.message) || 'Loading interface data…'}
               </p>
             )}
           </div>
@@ -213,7 +230,8 @@ function App() {
               {bundle && (
                 <SpeciesPicker
                   species={bundle.species}
-                  selected={selected}
+                  selected={shown}
+                  showOther={is3D}
                   onToggle={toggleSpecies}
                   onClear={() => setSelected(noSpecies)}
                 />

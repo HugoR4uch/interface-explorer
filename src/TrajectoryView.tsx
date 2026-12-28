@@ -1,0 +1,130 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { loadTrajectory } from './data'
+import { Scene } from './molecules'
+import { bulkColor, dissociatedColor } from './species'
+import type { Species, Trajectory } from './types'
+
+const FRAME_MS = 80
+
+interface Props {
+  id: string
+  species: Species[]
+  selected: ReadonlySet<number>
+}
+
+function hasWebGL(): boolean {
+  const context = document.createElement('canvas').getContext('webgl2')
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return context !== null
+}
+
+/** Load one interface's trajectory. Remount with a new `key` to change interface. */
+export default function TrajectoryView({ id, species, selected }: Props) {
+  const [trajectory, setTrajectory] = useState<Trajectory>()
+  const [message, setMessage] = useState('Loading trajectory…')
+
+  useEffect(() => {
+    const request = new AbortController()
+    loadTrajectory(id, request.signal).then(
+      (loaded) => {
+        if (request.signal.aborted) return
+        if (loaded) setTrajectory(loaded)
+        else setMessage('No trajectory has been exported for this interface yet.')
+      },
+      (error) => {
+        if (request.signal.aborted) return
+        console.error(error)
+        setMessage('Could not load the trajectory for this interface.')
+      },
+    )
+    return () => request.abort()
+  }, [id])
+
+  return trajectory ? (
+    <Player trajectory={trajectory} species={species} selected={selected} />
+  ) : (
+    <p className="plot-status" role="status">
+      {message}
+    </p>
+  )
+}
+
+function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { trajectory: Trajectory }) {
+  const container = useRef<HTMLDivElement>(null)
+  const scene = useRef<Scene>(null)
+  const summary = useRef<HTMLSpanElement>(null)
+  const [frame, setFrame] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [contactOnly, setContactOnly] = useState(false)
+  const [supported] = useState(hasWebGL)
+
+  useLayoutEffect(() => {
+    if (!container.current) return
+    scene.current = new Scene(container.current, trajectory)
+    return () => {
+      scene.current?.destroy()
+      scene.current = null
+    }
+  }, [trajectory])
+
+  useLayoutEffect(() => {
+    const counts = scene.current?.show(frame, { species, selected, contactOnly })
+    if (!counts || !summary.current) return
+    const parts = [`${counts.contact} contact-layer waters`, `${counts.bulk} beyond it`]
+    if (counts.dissociated) parts.push(`${counts.dissociated} dissociated`)
+    summary.current.textContent = `This frame: ${parts.join(', ')}`
+  }, [trajectory, frame, species, selected, contactOnly])
+
+  useEffect(() => {
+    if (!playing) return
+    const timer = setInterval(() => setFrame((now) => (now + 1) % trajectory.frames), FRAME_MS)
+    return () => clearInterval(timer)
+  }, [playing, trajectory])
+
+  const time = (index: number) => `${Number((index * trajectory.picoseconds).toFixed(2))} ps`
+
+  if (!supported) {
+    return <p className="plot-status">The 3D viewer needs WebGL, which is not available here.</p>
+  }
+  return (
+    <div className="trajectory">
+      <div
+        className="molecules"
+        ref={container}
+        role="img"
+        aria-label={`3D view of replica ${trajectory.replica} at ${time(frame)}`}
+      />
+      <div className="player">
+        <button type="button" onClick={() => setPlaying(!playing)}>
+          {playing ? 'Pause' : 'Play'}
+        </button>
+        <input
+          type="range"
+          aria-label="Frame"
+          aria-valuetext={time(frame)}
+          min={0}
+          max={trajectory.frames - 1}
+          value={frame}
+          onChange={(event) => {
+            setPlaying(false)
+            setFrame(Number(event.target.value))
+          }}
+        />
+        <output>
+          {time(frame)} / {time(trajectory.frames - 1)}
+        </output>
+        <button type="button" aria-pressed={contactOnly} onClick={() => setContactOnly(!contactOnly)}>
+          Contact layer only
+        </button>
+        <button type="button" onClick={() => scene.current?.resetView()}>
+          Reset view
+        </button>
+      </div>
+      <p className="trajectory-key">
+        <span className="swatch" style={{ background: bulkColor }} /> Beyond the contact layer
+        <span className="swatch" style={{ background: dissociatedColor }} /> Dissociated
+        <span className="counts" ref={summary} />
+      </p>
+    </div>
+  )
+}

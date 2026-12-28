@@ -1,0 +1,134 @@
+import * as $3Dmol from '3dmol'
+import type { AtomSpec, GLModel, GLViewer } from '3dmol'
+import { dissociatedColor, waterLooks } from './species'
+import type { WaterFilter } from './species'
+import type { Trajectory } from './types'
+
+// Longest O–H bond drawn, in Å. Longer pairs are molecules split by wrapping.
+const BOND_MAX = 1.4
+const SUBSTRATE_RADIUS: Record<string, number> = { H: 0.3, B: 0.5, C: 0.5, N: 0.5, O: 0.65, F: 0.7 }
+
+const elementColors = $3Dmol.elementColors.Jmol as Record<string, number>
+const hidden = {}
+
+function look(color: string, radius: number, stick: number): AtomSpec['style'] {
+  return { sphere: { radius, color }, stick: { radius: stick, color } }
+}
+
+/** A 3Dmol scene holding one trajectory. Atoms are updated in place for each frame. */
+export class Scene {
+  private readonly trajectory: Trajectory
+  private readonly viewer: GLViewer
+  private readonly model: GLModel
+  private readonly atoms: AtomSpec[]
+  private readonly substrate: [AtomSpec, AtomSpec['style']][]
+  /** Position of each water oxygen in `trajectory.oxygens`, by atom index. */
+  private readonly waterOf: Map<number, number>
+
+  constructor(element: HTMLElement, trajectory: Trajectory) {
+    this.trajectory = trajectory
+    this.viewer = $3Dmol.createViewer(element, { backgroundColor: 'white', antialias: true })
+    this.model = this.viewer.addModel()
+    this.model.addAtoms(
+      trajectory.elements.map((elem, index) => ({ elem, index, serial: index, x: 0, y: 0, z: 0 })),
+    )
+    this.atoms = this.model.selectedAtoms({})
+    this.waterOf = new Map(trajectory.oxygens.map((atom, water) => [atom, water]))
+    const liquid = new Set([...trajectory.oxygens, ...trajectory.hydrogens])
+    this.substrate = this.atoms.flatMap((atom, index) => {
+      if (liquid.has(index)) return []
+      const elem = trajectory.elements[index]
+      const color = `#${(elementColors[elem] ?? 0x9aa5ab).toString(16).padStart(6, '0')}`
+      return [[atom, { sphere: { radius: SUBSTRATE_RADIUS[elem] ?? 1.05, color } }]]
+    })
+    this.move(0)
+    this.drawCell()
+    this.resetView()
+  }
+
+  private move(frame: number) {
+    const { positions, resolution } = this.trajectory
+    let i = frame * this.atoms.length * 3
+    for (const atom of this.atoms) {
+      atom.x = positions[i++] * resolution
+      atom.y = positions[i++] * resolution
+      atom.z = positions[i++] * resolution
+    }
+  }
+
+  private drawCell() {
+    const corner = (i: number, j: number, k: number) => {
+      const [x, y, z] = [0, 1, 2].map((axis) =>
+        [i, j, k].reduce((sum, n, v) => sum + n * this.trajectory.cell[v][axis], 0),
+      )
+      return { x, y, z }
+    }
+    for (const a of [0, 1]) {
+      for (const b of [0, 1]) {
+        const edges = [
+          [corner(0, a, b), corner(1, a, b)],
+          [corner(a, 0, b), corner(a, 1, b)],
+          [corner(a, b, 0), corner(a, b, 1)],
+        ]
+        for (const [start, end] of edges) this.viewer.addLine({ start, end, color: '#596e77' })
+      }
+    }
+  }
+
+  /** Show a frame, and return the number of waters of each kind in it. */
+  show(frame: number, filter: WaterFilter) {
+    const { oxygens, hydrogens, parents } = this.trajectory
+    this.move(frame)
+    // Clears every style and marks the model for redrawing.
+    this.model.setStyle({}, hidden)
+    for (const [atom, style] of this.substrate) atom.style = style
+
+    const looks = waterLooks(this.trajectory, frame, filter)
+    const counts = { contact: 0, bulk: 0, dissociated: 0 }
+    looks.forEach(({ kind, color, visible }, water) => {
+      counts[kind]++
+      const atom = this.atoms[oxygens[water]]
+      atom.bonds = []
+      atom.bondOrder = []
+      if (visible) atom.style = look(color, kind === 'bulk' ? 0.25 : 0.4, kind === 'bulk' ? 0.07 : 0.12)
+    })
+
+    const start = frame * hydrogens.length
+    hydrogens.forEach((index, i) => {
+      const atom = this.atoms[index]
+      atom.bonds = []
+      atom.bondOrder = []
+      const parent = parents[start + i]
+      const water = this.waterOf.get(parent)
+      // A hydrogen on the surface or on nothing has left its water.
+      const { kind, color, visible } =
+        water === undefined
+          ? { kind: 'dissociated', color: dissociatedColor, visible: true }
+          : looks[water]
+      if (!visible) return
+      const bulk = kind === 'bulk'
+      atom.style = look(color, bulk ? 0.15 : 0.24, bulk ? 0.07 : 0.12)
+      if (water === undefined) return
+      const oxygen = this.atoms[parent]
+      if (Math.hypot(atom.x! - oxygen.x!, atom.y! - oxygen.y!, atom.z! - oxygen.z!) > BOND_MAX) return
+      atom.bonds.push(parent)
+      atom.bondOrder.push(1)
+      oxygen.bonds!.push(index)
+      oxygen.bondOrder!.push(1)
+    })
+    this.viewer.render()
+    return counts
+  }
+
+  /** Look at the slab from the side, with the water above it. */
+  resetView() {
+    this.viewer.setView([0, 0, 0, 0, 0, 0, 0, 1])
+    this.viewer.zoomTo({ model: this.model })
+    this.viewer.rotate(-82, 'x')
+    this.viewer.render()
+  }
+
+  destroy() {
+    this.viewer.destroy()
+  }
+}

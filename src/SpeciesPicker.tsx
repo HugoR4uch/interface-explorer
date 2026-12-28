@@ -1,16 +1,19 @@
 import type { CSSProperties } from 'react'
+import { OTHER_SPECIES, otherColor } from './species'
 import type { Species } from './types'
 
 interface Props {
   species: Species[]
   selected: ReadonlySet<number>
+  /** Offer a button for species below the density cutoff. */
+  showOther: boolean
   onToggle: (id: number) => void
   onClear: () => void
 }
 
 const swatch = (color: string) => ({ '--swatch': color }) as CSSProperties
 
-export function SpeciesPicker({ species, selected, onToggle, onClear }: Props) {
+export function SpeciesPicker({ species, selected, showOther, onToggle, onClear }: Props) {
   return (
     <>
       <button type="button" aria-pressed={selected.size === 0} onClick={onClear}>
@@ -30,6 +33,16 @@ export function SpeciesPicker({ species, selected, onToggle, onClear }: Props) {
           <span className="density">{density.toFixed(density < 0.11 ? 3 : 2)}</span>
         </button>
       ))}
+      {showOther && (
+        <button
+          type="button"
+          aria-pressed={selected.has(OTHER_SPECIES)}
+          onClick={() => onToggle(OTHER_SPECIES)}
+        >
+          <span className="swatch" style={swatch(otherColor)} aria-hidden="true" />
+          Other
+        </button>
+      )}
     </>
   )
 }

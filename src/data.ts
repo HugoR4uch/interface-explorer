@@ -1,4 +1,4 @@
-import type { Bundle, InterfaceEntry, Manifest } from './types'
+import type { Bundle, InterfaceEntry, Manifest, Trajectory } from './types'
 
 const CACHE_SIZE = 4
 const cache = new Map<string, Bundle>()
@@ -15,11 +15,16 @@ async function getJSON(filename: string, signal: AbortSignal): Promise<unknown> 
   return new Response(body).json()
 }
 
-/** Decode a base64 string of little-endian float32 values. */
-function unpack(encoded: string): Float32Array {
+function decodeBase64(encoded: string) {
   const binary = atob(encoded)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
+/** Decode a base64 string of little-endian float32 values. */
+function unpack(encoded: string): Float32Array {
+  const bytes = decodeBase64(encoded)
   const source = new DataView(bytes.buffer)
   const values = new Float32Array(bytes.length / 4)
   for (let i = 0; i < values.length; i++) values[i] = source.getFloat32(i * 4, true)
@@ -59,4 +64,40 @@ export async function loadBundle(entry: InterfaceEntry, signal: AbortSignal): Pr
   cache.set(entry.id, bundle)
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!)
   return bundle
+}
+
+/** Undo the frame-to-frame differences. Typed arrays wrap on overflow, as the exporter did. */
+function accumulate<T extends Int16Array | Uint8Array>(values: T, frames: number): T {
+  const size = values.length / frames
+  for (let i = size; i < values.length; i++) values[i] += values[i - size]
+  return values
+}
+
+type PackedTrajectory = Omit<Trajectory, 'positions' | 'codes' | 'parents'> &
+  Record<'positions' | 'codes' | 'parents', string>
+
+let recent: Trajectory | undefined
+
+/** Load an interface's trajectory, or null if none has been exported. */
+export async function loadTrajectory(id: string, signal: AbortSignal): Promise<Trajectory | null> {
+  if (recent?.id === id) return recent
+  let index: Record<string, string>
+  try {
+    index = (await getJSON('trajectories/index.json', signal)) as Record<string, string>
+  } catch (error) {
+    // Trajectories are optional, so a copy of the site without any is not an error.
+    if (signal.aborted) throw error
+    return null
+  }
+  if (!index[id]) return null
+  const raw = (await getJSON(`trajectories/${index[id]}`, signal)) as PackedTrajectory
+  if (raw.id !== id) throw new Error('Trajectory ID does not match the index')
+  const int16 = (encoded: string) => new Int16Array(decodeBase64(encoded).buffer)
+  recent = {
+    ...raw,
+    positions: accumulate(int16(raw.positions), raw.frames),
+    codes: accumulate(decodeBase64(raw.codes), raw.frames),
+    parents: accumulate(int16(raw.parents), raw.frames),
+  }
+  return recent
 }
