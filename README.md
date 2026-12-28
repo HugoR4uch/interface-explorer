@@ -46,10 +46,12 @@ The export reads the RDF dossier and its caches from the tartine project. Set `T
 
 ## Trajectories
 
-The Visualisation tab reads compact trajectories from `public/data/trajectories/`. They are not in git yet, so export them locally:
+The Visualisation tab reads compact trajectories from `public/data/trajectories/`. These are in git, about 35 MB for all 38 interfaces. To export them again:
 
 ```sh
-python scripts/export_trajectories.py Pt_111 graphene_ MgO_001
+python scripts/export_trajectories.py
 ```
+
+Add interface IDs, such as `Pt_111 MgO_001`, to export only those. Every changed export stays in the git history, so avoid committing new versions needlessly. Files from earlier exports are not deleted.
 
 Each file holds all 601 frames of replica 1, 1 ps apart, at about 1 MB per interface. Every atom is wrapped into the cell in x and y, so a molecule crossing an edge is split and that O–H bond is not drawn. The export checks the species and contact-layer labels against the saved RDF analysis. The dashed outline marks the top of the contact layer and follows the surface from frame to frame. Interfaces without a file show a message instead.

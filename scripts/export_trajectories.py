@@ -7,6 +7,7 @@ checked against the saved RDF analysis, and any disagreement stops the export.
 
 import argparse
 import base64
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import gzip
 import hashlib
 import json
@@ -157,23 +158,42 @@ def write(path, data):
     staged.replace(path)
 
 
+def export(name, replica, output):
+    """Write one trajectory and return its filename and size."""
+    raw = json.dumps(build(name, replica), separators=(",", ":")).encode()
+    filename = f"{name}.{hashlib.sha256(raw).hexdigest()[:12]}.json.gz"
+    packed = gzip.compress(raw, compresslevel=9, mtime=0)
+    write(output / filename, packed)
+    return filename, len(packed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("interfaces", nargs="+", help="Interface IDs, such as Pt_111 graphene_ MgO_001")
+    parser.add_argument("interfaces", nargs="*", help="Interface IDs, such as Pt_111. Default: all")
     parser.add_argument("--replica", type=int, default=1)
+    parser.add_argument("--jobs", type=int, default=6, help="Interfaces to export at once")
     parser.add_argument("--output", type=Path, default=REPO / "public/data/trajectories")
     args = parser.parse_args()
+    if not args.interfaces:
+        manifest = json.loads((REPO / "public/data/manifest.json").read_text())
+        args.interfaces = [entry["id"] for family in manifest["families"] for entry in family["interfaces"]]
     args.output.mkdir(parents=True, exist_ok=True)
     index_path = args.output / "index.json"
-    for name in args.interfaces:
-        raw = json.dumps(build(name, args.replica), separators=(",", ":")).encode()
-        filename = f"{name}.{hashlib.sha256(raw).hexdigest()[:12]}.json.gz"
-        packed = gzip.compress(raw, compresslevel=9, mtime=0)
-        write(args.output / filename, packed)
-        index = json.loads(index_path.read_text()) if index_path.is_file() else {}
-        index[name] = filename
-        write(index_path, json.dumps(index, indent=1, sort_keys=True).encode() + b"\n")
-        print(f"{name}: {len(packed) / 1e6:.1f} MB", flush=True)
+    index = json.loads(index_path.read_text()) if index_path.is_file() else {}
+    failed = []
+    with ProcessPoolExecutor(args.jobs) as pool:
+        jobs = {pool.submit(export, name, args.replica, args.output): name for name in args.interfaces}
+        for job in as_completed(jobs):
+            name = jobs[job]
+            try:
+                index[name], size = job.result()
+                print(f"{name}: {size / 1e6:.1f} MB", flush=True)
+            except Exception as error:
+                failed.append(name)
+                print(f"{name}: FAILED, {error}", flush=True)
+    write(index_path, json.dumps(index, indent=1, sort_keys=True).encode() + b"\n")
+    if failed:
+        raise SystemExit(f"Not exported: {', '.join(sorted(failed))}")
 
 
 if __name__ == "__main__":
