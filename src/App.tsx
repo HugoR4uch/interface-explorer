@@ -1,0 +1,232 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { Chart } from './Chart'
+import { loadBundle, loadManifest } from './data'
+import { buildPlot, views } from './plot'
+import type { Plot } from './plot'
+import { SpeciesPicker } from './SpeciesPicker'
+import type { Bundle, Manifest, Mode, View } from './types'
+
+const viewOrder: View[] = ['xy', 'height', 'orientation']
+const modes: { id: Mode; label: string }[] = [
+  { id: 'energy', label: 'Free energy' },
+  { id: 'probability', label: 'Probability' },
+]
+const noSpecies: ReadonlySet<number> = new Set()
+
+function App() {
+  const [manifest, setManifest] = useState<Manifest>()
+  const [catalogError, setCatalogError] = useState('')
+  const [interfaceId, setInterfaceId] = useState('')
+  // Tagged with the interface it belongs to, so a stale result is never shown.
+  const [result, setResult] = useState<{ id: string; bundle?: Bundle; error?: string }>()
+  const [view, setView] = useState<View>('xy')
+  const [mode, setMode] = useState<Mode>('energy')
+  const [selected, setSelected] = useState(noSpecies)
+  const tabs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({})
+
+  useEffect(() => {
+    const request = new AbortController()
+    loadManifest(request.signal).then(
+      (loaded) => {
+        if (request.signal.aborted) return
+        setManifest(loaded)
+        setInterfaceId(loaded.families[0]?.interfaces[0]?.id ?? '')
+      },
+      (error) => {
+        if (request.signal.aborted) return
+        console.error(error)
+        setCatalogError('Could not load the interface catalog. Check public/data/manifest.json.')
+      },
+    )
+    return () => request.abort()
+  }, [])
+
+  const family = manifest?.families.find(({ interfaces }) =>
+    interfaces.some(({ id }) => id === interfaceId),
+  )
+  const entry = family?.interfaces.find(({ id }) => id === interfaceId)
+
+  useEffect(() => {
+    if (!entry) return
+    const request = new AbortController()
+    loadBundle(entry, request.signal).then(
+      (bundle) => {
+        if (!request.signal.aborted) setResult({ id: entry.id, bundle })
+      },
+      (error) => {
+        if (request.signal.aborted) return
+        console.error(error)
+        setResult({ id: entry.id, error: `Could not load the data for ${entry.name}.` })
+      },
+    )
+    return () => request.abort()
+  }, [entry])
+
+  const current = result?.id === interfaceId ? result : undefined
+  const bundle = current?.bundle
+  const error = catalogError || current?.error
+  const plot = useMemo<Plot | undefined>(
+    () =>
+      manifest && bundle && family && entry
+        ? buildPlot(bundle, entry.name, family, manifest.palette, view, mode, selected)
+        : undefined,
+    [manifest, bundle, family, entry, view, mode, selected],
+  )
+
+  let population = views[view].population
+  if (view === 'xy' && plot && 'draw' in plot && bundle?.xy) {
+    const [min, max] = bundle.xy.contactBounds.map((value) => Number(value.toFixed(2)))
+    population += ` (${min}–${max} Å)`
+  }
+
+  function chooseInterface(id: string) {
+    setInterfaceId(id)
+    setSelected(noSpecies)
+  }
+
+  function toggleSpecies(id: number) {
+    const next = new Set(selected)
+    if (!next.delete(id)) next.add(id)
+    setSelected(next)
+  }
+
+  function moveTab(event: KeyboardEvent) {
+    const index = viewOrder.indexOf(view)
+    const count = viewOrder.length
+    const target = {
+      ArrowRight: (index + 1) % count,
+      ArrowDown: (index + 1) % count,
+      ArrowLeft: (index - 1 + count) % count,
+      ArrowUp: (index - 1 + count) % count,
+      Home: 0,
+      End: count - 1,
+    }[event.key]
+    if (target === undefined) return
+    event.preventDefault()
+    const next = viewOrder[target]
+    setView(next)
+    tabs.current[next]?.focus()
+  }
+
+  return (
+    <main className="shell">
+      <header className="masthead">
+        <div>
+          <p className="collection">Gen IX · Water interfaces</p>
+          <h1>Interface Explorer</h1>
+        </div>
+        <label className="interface-picker" htmlFor="interface">
+          Interface
+          <select
+            id="interface"
+            disabled={!manifest}
+            value={interfaceId}
+            onChange={(event) => chooseInterface(event.target.value)}
+          >
+            {manifest?.families.map((group) => (
+              <optgroup key={group.id} label={group.name}>
+                {group.interfaces.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      </header>
+
+      <div className="workspace">
+        <nav className="analyses" aria-label="Analysis">
+          <div
+            role="tablist"
+            aria-label="Distributions"
+            aria-orientation="vertical"
+            onKeyDown={moveTab}
+          >
+            {viewOrder.map((id) => (
+              <button
+                key={id}
+                id={`tab-${id}`}
+                ref={(node) => {
+                  tabs.current[id] = node
+                }}
+                type="button"
+                role="tab"
+                aria-selected={view === id}
+                aria-controls="plot-panel"
+                tabIndex={view === id ? 0 : -1}
+                onClick={() => setView(id)}
+              >
+                <span className="formula">{views[id].formula}</span>
+                <span>{views[id].tab}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        <section
+          className="card"
+          id="plot-panel"
+          role="tabpanel"
+          aria-labelledby={`tab-${view}`}
+          tabIndex={0}
+        >
+          <div className="plot-header">
+            <div>
+              <h2>{views[view].title}</h2>
+              <p className="population">{population}</p>
+            </div>
+            {view !== 'height' && (
+              <div className="segmented" role="group" aria-label="Heatmap quantity">
+                {modes.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={mode === id}
+                    onClick={() => setMode(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="chart-stage" data-view={view} aria-busy={!plot && !error}>
+            {plot && 'draw' in plot ? (
+              <Chart draw={plot.draw} label={plot.label} />
+            ) : (
+              <p className="plot-status" role="status">
+                {error || plot?.message || 'Loading interface data…'}
+              </p>
+            )}
+          </div>
+          <section className="species-section" aria-labelledby="species-title">
+            <div className="species-heading">
+              <h3 id="species-title">Water species</h3>
+              <span className="cutoff">
+                {manifest && `Contact-layer density > ${manifest.cutoff} waters nm⁻²`}
+              </span>
+            </div>
+            <div className="species" role="group" aria-labelledby="species-title">
+              {bundle && (
+                <SpeciesPicker
+                  species={bundle.species}
+                  selected={selected}
+                  onToggle={toggleSpecies}
+                  onClear={() => setSelected(noSpecies)}
+                />
+              )}
+            </div>
+            <p className="selection" aria-live="polite">
+              {plot && 'note' in plot ? plot.note : ''}
+            </p>
+          </section>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+export default App

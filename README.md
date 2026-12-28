@@ -1,0 +1,38 @@
+# Interface Explorer
+
+A web app for exploring water structure at 38 Gen IX aqueous interfaces. Built with React, TypeScript and Vite; the plots are drawn on canvas.
+
+```sh
+npm install
+npm run dev      # development server
+npm run build    # type-check and build the static site into dist/
+npm run lint
+```
+
+`dist/` can be served by any static web server. The browser loads one interface at a time from `public/data/`.
+
+## Layout
+
+- `src/App.tsx`: page, controls and state
+- `src/plot.ts`: turns the current selection into a plot or a message
+- `src/charts.ts`: canvas drawing
+- `src/data.ts`: loading, decoding and caching the data bundles
+- `scripts/export_data.py`: builds `public/data/` from the simulation analysis
+
+## Reading the plots
+
+- **Water species** uses the saved RDF `contact` counts divided by the sum of sampled surface areas, converted to waters per nm². The cutoff is strictly greater than 0.1. The controls display the density rounded for readability.
+- **P(x, y)** uses water oxygen in the XY cache's saved contact window. The lateral map uses the dossier's fractional-coordinate smoothing, primitive-cell geometry, surface registry, rotations and family color scale. The lateral color scale uses the dossier's entirely contact-layer panels as its reference.
+- **P(z)** uses the saved all-intact-water profiles for O and H, in water-equivalent g cm⁻³. When multiple species are selected, the dashed dark curve shows their sum. Both panels share the dossier's family scale.
+- **P(θ, φ)** uses valid pitch and folded roll for waters with at least one atom in the RDF contact shell. Fully bulk waters are excluded from the orientation cache. The four orientation regions and the 1 kBT contours follow the dossier.
+- **Total** includes every contributing observation for that plot. Multiple selected species add at the histogram or profile level. The heatmap probability view uses the total sample count and bin area for its normalization. The free-energy view uses the displayed map's own peak as zero and keeps the color scale fixed as the selection changes. Free-energy colors therefore show relative shape, while the probability view retains the magnitude of the contribution.
+
+## Refreshing the data
+
+Use a Python environment with NumPy, SciPy, Matplotlib and ASE:
+
+```sh
+python scripts/export_data.py
+```
+
+The export reads the RDF dossier and its caches from the tartine project. Set `TARTINE_PROJECT` if that project has moved. To try it on three interfaces without touching the app's data, add `--pilot --output /tmp/interface-explorer-pilot`. Files from earlier exports are not deleted.

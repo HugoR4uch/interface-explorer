@@ -1,0 +1,84 @@
+import { drawHeatmap, drawHeight, heatmapValues } from './charts'
+import type { Draw } from './Chart'
+import type { Bundle, Family, HeatmapSource, Manifest, Mode, View } from './types'
+
+export const views: Record<View, { formula: string; tab: string; title: string; population: string }> = {
+  xy: {
+    formula: 'P(x, y)',
+    tab: 'Lateral position',
+    title: 'Lateral position',
+    population: 'Water oxygen in the saved XY contact window',
+  },
+  height: {
+    formula: 'P(z)',
+    tab: 'O / H height',
+    title: 'Oxygen and hydrogen height',
+    population: 'All intact water · Water-equivalent mass density',
+  },
+  orientation: {
+    formula: 'P(θ, φ)',
+    tab: 'Orientation',
+    title: 'Water orientation',
+    population: 'Interfacial water with valid pitch and roll · Includes partially bulk species',
+  },
+}
+
+/** Either something to draw, or a message explaining why there is nothing. */
+export type Plot =
+  | { draw: Draw; label: string; note: string }
+  | { message: string }
+
+export function buildPlot(
+  bundle: Bundle,
+  name: string,
+  family: Family,
+  palette: Manifest['palette'],
+  view: View,
+  mode: Mode,
+  selected: ReadonlySet<number>,
+): Plot {
+  const data = bundle[view]
+  if (!data) return { message: bundle.errors[view] || 'This distribution is unavailable.' }
+
+  const species = bundle.species.filter(({ id }) => selected.has(id))
+  const contributing = species.filter(({ id }) => data.states[id])
+  if (species.length && !contributing.length) {
+    return { message: 'No observations for the selected species in this analysis.' }
+  }
+  const missing =
+    contributing.length < species.length
+      ? 'Some selected species have no observations in this analysis.'
+      : ''
+  const description = species.length ? species.map((item) => item.name).join('; ') : 'Total'
+  const label = `${name} — ${views[view].title}, ${description}`
+
+  if (view === 'height') {
+    const height = bundle.height!
+    const curves = contributing.map(({ id, color, dash }) => ({
+      field: height.states[id],
+      color,
+      dash,
+    }))
+    const sum = curves.length > 1 ? 'Dashed dark line shows the sum of the selected species.' : ''
+    return {
+      draw: (canvas) => drawHeight(canvas, height, curves, family.zMax),
+      label,
+      note: missing || sum,
+    }
+  }
+
+  const source: HeatmapSource =
+    view === 'xy' ? { view, data: bundle.xy! } : { view, data: bundle.orientation! }
+  const field = heatmapValues(
+    source,
+    contributing.map(({ id }) => data.states[id]),
+    mode,
+    family.xyMax,
+  )
+  if (!field) return { message: 'No observations for this distribution.' }
+  return {
+    draw: (canvas) => drawHeatmap(canvas, source, field, palette, mode),
+    label: `${label}, ${mode === 'energy' ? 'relative free energy' : 'probability density'}`,
+    note: missing,
+  }
+}
