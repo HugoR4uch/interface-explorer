@@ -27,7 +27,7 @@ SOURCE = RDF / "visualisation/new_rdf_species_ovito_trajectories"
 STATES = "analysis_outputs/Gen IX/{0}/start_4000_stop_end_stride_10_replicas_all/atom_states_v3"
 
 RESOLUTION = 0.01  # Å per integer step
-SAVED_FRAME_PS = 0.1  # Time between consecutive original saved frames
+SAVED_FRAME_PS = 0.005  # Every fifth 1 fs step is saved
 BOND_MAX = 1.35  # Å, for O-H pairs outside intact water only
 CONTACT = 32  # Added to a species code when the water is in the contact layer
 DISSOCIATED = 255

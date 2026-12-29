@@ -27,6 +27,7 @@ Pushing does not publish the site. `.github/workflows/publish.yml` deploys it to
 ## Reading the plots
 
 - **Water species** uses the saved RDF `contact` counts divided by the sum of sampled surface areas, converted to waters per nm². The cutoff is strictly greater than 0.1. The controls display the density rounded for readability.
+- **Species names** list only the atoms bound to the surface, so a water with one bound hydrogen is "1 H bound" and one with none is "Unbound".
 - **Partially bulk** groups every partially bulk species: waters with at least one bulk atom, but not all three (states 6–16). It includes species below the 0.1 cutoff.
 - **P(x, y)** uses water oxygen in the XY cache's saved contact window. The lateral map uses the dossier's fractional-coordinate smoothing, primitive-cell geometry, surface registry, rotations and family color scale. The lateral color scale uses the dossier's entirely contact-layer panels as its reference.
 - **Surface** shows the starting structure from above, in the same frame as P(x, y), with the same cell outlines and rings on the topmost atoms. Deeper layers fade out.
@@ -57,4 +58,16 @@ python scripts/export_trajectories.py
 
 Add interface IDs, such as `Pt_111 MgO_001`, to export only those. Every changed export stays in the git history, so avoid committing new versions needlessly. Files from earlier exports are not deleted.
 
-Each file holds all 601 frames of replica 1, 1 ps apart, at about 1 MB per interface. Every atom is wrapped into the cell in x and y, so a molecule crossing an edge is split and that O–H bond is not drawn. The export checks the species and contact-layer labels against the saved RDF analysis. The dashed outline marks the top of the contact layer and follows the surface from frame to frame. Interfaces without a file show a message instead.
+Each file holds all 601 frames of replica 1, 0.05 ps apart (30 ps in total), at about 1 MB per interface. Every atom is wrapped into the cell in x and y, so a molecule crossing an edge is split and that O–H bond is not drawn. The export checks the species and contact-layer labels against the saved RDF analysis. The dashed outline marks the top of the contact layer and follows the surface from frame to frame. Interfaces without a file show a message instead.
+
+## H bonds and rings
+
+The H-bond buttons in the 3D view read `public/data/hbonds/`, about 10 MB for all 38 interfaces. Each file is downloaded when a button is first pressed. To export them again:
+
+```sh
+python scripts/export_hbonds.py
+```
+
+- **Nothing is recalculated.** Bonds come from the saved donor and acceptor lists (O–O below 3.5 Å, H···O below 2.5 Å, H–O–O angle below 30°). Rings come from the saved ring analysis: shortest-path rings of 3–10 intact waters that do not wrap around the cell. The export checks every bond and ring against the trajectory.
+- **H-bonds** shows every bond involving a water. **Rings** shows only bonds that belong to a ring, coloured by the smallest ring drawn through them. **Surface H-bonds** shows only bonds between water and surface oxygens. Bonds within the surface are left out, and halides are not counted as acceptors.
+- **Hidden atoms:** a bond is drawn only if both ends are visible, and a ring only if all its waters are. Bonds that cross the side of the cell are drawn as two stubs.

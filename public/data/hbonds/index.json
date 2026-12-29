@@ -1,0 +1,154 @@
+{
+ "AgCl_": {
+  "file": "AgCl_.4db2d5b24666.json.gz",
+  "surface": false
+ },
+ "Ag_111": {
+  "file": "Ag_111.cdde794d7db4.json.gz",
+  "surface": false
+ },
+ "Al2O3-H_0001": {
+  "file": "Al2O3-H_0001.656b20345c70.json.gz",
+  "surface": true
+ },
+ "Al2O3_0001": {
+  "file": "Al2O3_0001.ea75f6efc9c7.json.gz",
+  "surface": true
+ },
+ "Au_100": {
+  "file": "Au_100.7ce0b4b83c31.json.gz",
+  "surface": false
+ },
+ "Au_110": {
+  "file": "Au_110.b39fbf4edc3a.json.gz",
+  "surface": false
+ },
+ "Au_111": {
+  "file": "Au_111.4b7df862ae26.json.gz",
+  "surface": false
+ },
+ "BN_": {
+  "file": "BN_.dd308e70cd23.json.gz",
+  "surface": false
+ },
+ "CaF2_111": {
+  "file": "CaF2_111.124f709be3c9.json.gz",
+  "surface": false
+ },
+ "Cu_100": {
+  "file": "Cu_100.7fc9bbba172c.json.gz",
+  "surface": false
+ },
+ "Cu_110": {
+  "file": "Cu_110.e9a2c5860f8c.json.gz",
+  "surface": false
+ },
+ "Cu_111": {
+  "file": "Cu_111.8346b61a0751.json.gz",
+  "surface": false
+ },
+ "KBr_": {
+  "file": "KBr_.718454a2765f.json.gz",
+  "surface": false
+ },
+ "KCl_": {
+  "file": "KCl_.5b4141e00868.json.gz",
+  "surface": false
+ },
+ "KF_": {
+  "file": "KF_.fe9fb50190b2.json.gz",
+  "surface": false
+ },
+ "KI_": {
+  "file": "KI_.35b400a18182.json.gz",
+  "surface": false
+ },
+ "MgO_001": {
+  "file": "MgO_001.4a70fac0e49f.json.gz",
+  "surface": true
+ },
+ "MoS2_": {
+  "file": "MoS2_.dc12499afbce.json.gz",
+  "surface": false
+ },
+ "MoSe2_": {
+  "file": "MoSe2_.eb19444f5ec4.json.gz",
+  "surface": false
+ },
+ "NaBr_": {
+  "file": "NaBr_.599b04796a07.json.gz",
+  "surface": false
+ },
+ "NaCl_": {
+  "file": "NaCl_.25594f108448.json.gz",
+  "surface": false
+ },
+ "NaF_": {
+  "file": "NaF_.0a092a3261d7.json.gz",
+  "surface": false
+ },
+ "NaI_": {
+  "file": "NaI_.61d4656f306b.json.gz",
+  "surface": false
+ },
+ "Pd_100": {
+  "file": "Pd_100.cbd760e75aa6.json.gz",
+  "surface": false
+ },
+ "Pd_110": {
+  "file": "Pd_110.0f2b4256feaa.json.gz",
+  "surface": false
+ },
+ "Pd_111": {
+  "file": "Pd_111.cc0285e1afad.json.gz",
+  "surface": false
+ },
+ "Pt_100": {
+  "file": "Pt_100.fd3a0cd5c245.json.gz",
+  "surface": false
+ },
+ "Pt_110": {
+  "file": "Pt_110.6d1a6cdc1129.json.gz",
+  "surface": false
+ },
+ "Pt_111": {
+  "file": "Pt_111.d0e6a07be57e.json.gz",
+  "surface": false
+ },
+ "Ru_0001": {
+  "file": "Ru_0001.e609a3cd30a7.json.gz",
+  "surface": false
+ },
+ "SiO2-H_0001": {
+  "file": "SiO2-H_0001.ef519aca86ee.json.gz",
+  "surface": true
+ },
+ "WS2_": {
+  "file": "WS2_.0e4fc1998484.json.gz",
+  "surface": false
+ },
+ "WSe2_": {
+  "file": "WSe2_.bee05c204d35.json.gz",
+  "surface": false
+ },
+ "a-TiO2_101": {
+  "file": "a-TiO2_101.59594e3d3dba.json.gz",
+  "surface": true
+ },
+ "graphene_": {
+  "file": "graphene_.6f73f0ad5662.json.gz",
+  "surface": false
+ },
+ "kaolinite-Al_": {
+  "file": "kaolinite-Al_.4df625076e59.json.gz",
+  "surface": true
+ },
+ "kaolinite-Si_": {
+  "file": "kaolinite-Si_.f3e1922e9637.json.gz",
+  "surface": true
+ },
+ "r-TiO2_110": {
+  "file": "r-TiO2_110.a7e7e5c05e2a.json.gz",
+  "surface": true
+ }
+}

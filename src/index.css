@@ -173,6 +173,11 @@ h3 { margin: 0; font-size: .9rem; }
 .player button { display: inline-flex; align-items: center; gap: 7px; background: var(--paper); border: 1px solid #d8e2e2; border-radius: 7px; padding: 6px 11px; }
 .player button:hover { border-color: #8db2b5; }
 .player button[aria-pressed="true"] { background: var(--accent-pale); border-color: #94bdc0; color: #004d57; }
+.bond-row { padding-top: 0; }
+.bond-kinds, .ring-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ring-sizes { color: var(--muted); }
+.ring-sizes button { padding: 6px 9px; gap: 5px; color: var(--ink); }
+.bond-status { color: var(--muted); }
 .trajectory-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 2px 8px 6px; color: var(--muted); font-size: .75rem; }
 .trajectory-key .swatch:not(:first-child) { margin-left: 8px; }
 .dash { width: 18px; margin-left: 8px; border-top: 2px dashed var(--ink); }

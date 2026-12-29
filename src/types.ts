@@ -123,3 +123,19 @@ export interface Trajectory {
   /** frames × hydrogens: atom index of the bonded oxygen, or -1. */
   parents: Int16Array
 }
+
+/** H bonds and H-bond rings for one trajectory. The `Start` arrays have one extra entry at the end. */
+export interface HBonds {
+  /** First bond of each frame. */
+  bondStart: Uint32Array
+  /** Atom indices of each bond's donor O, hydrogen and acceptor O. */
+  donors: Int16Array
+  hydrogens: Int16Array
+  acceptors: Int16Array
+  /** First ring of each frame. */
+  ringStart: Uint32Array
+  /** First member of each ring. */
+  memberStart: Uint32Array
+  /** Ring members in order, as positions in `Trajectory.oxygens`. */
+  ringMembers: Uint8Array
+}

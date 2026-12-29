@@ -7,6 +7,16 @@ export const OTHER_SPECIES = -1
 export const PARTIALLY_BULK = 100
 const partiallyBulkColor = '#e66100'
 
+/** Name only the atoms that are bound to the surface. */
+const contactNames: Record<number, string> = {
+  0: 'Unbound',
+  1: '1 H bound',
+  2: '2 H bound',
+  3: 'O bound',
+  4: 'O bound, 1 H bound',
+  5: 'O bound, 2 H bound',
+}
+
 /** At least one atom is bulk, but not all three (state 17). */
 const isPartiallyBulk = (state: number) => state >= 6 && state <= 16
 
@@ -23,9 +33,11 @@ function groupStates<T extends { total: Float32Array; states: Record<string, Flo
   return { ...data, states }
 }
 
-/** Merge all partially bulk species, including those below the density cutoff, into one. */
-export function groupPartiallyBulk(bundle: Bundle, density: number | undefined): Bundle {
-  const species = bundle.species.filter(({ id }) => !isPartiallyBulk(id))
+/** Name the species, and merge all partially bulk ones, including any below the density cutoff. */
+export function prepareSpecies(bundle: Bundle, density: number | undefined): Bundle {
+  const species = bundle.species
+    .filter(({ id }) => !isPartiallyBulk(id))
+    .map((item) => ({ ...item, name: contactNames[item.id] ?? item.name }))
   if (density) {
     species.push({ id: PARTIALLY_BULK, name: 'Partially bulk', density, color: partiallyBulkColor, dash: [] })
     species.sort((a, b) => b.density - a.density)

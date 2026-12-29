@@ -1,11 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { loadTrajectory } from './data'
+import { findHBonds, loadHBonds, loadTrajectory } from './data'
+import type { HBondEntry } from './data'
+import { ringColors, ringSizes } from './hbonds'
+import type { BondKind } from './hbonds'
 import { Loader } from './Loader'
 import { Scene } from './molecules'
 import { bulkColor, dissociatedColor, hasDissociation } from './species'
-import type { Species, Trajectory } from './types'
+import type { HBonds, Species, Trajectory } from './types'
 
 const FRAME_MS = 80
+const allSizes: ReadonlySet<number> = new Set()
+const bondButtons: { kind: BondKind; label: string }[] = [
+  { kind: 'hbonds', label: 'H-bonds' },
+  { kind: 'rings', label: 'Rings' },
+  { kind: 'surface', label: 'Surface H-bonds' },
+]
 
 interface Props {
   id: string
@@ -68,6 +77,42 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   const [showDissociated, setShowDissociated] = useState(true)
   const dissociates = useMemo(() => hasDissociation(trajectory), [trajectory])
   const [supported] = useState(hasWebGL)
+  const [entry, setEntry] = useState<HBondEntry | null>(null)
+  const [hbonds, setHBonds] = useState<HBonds>()
+  const [bondError, setBondError] = useState(false)
+  const [kind, setKind] = useState<BondKind>()
+  const [sizes, setSizes] = useState(allSizes)
+  const wanted = kind !== undefined
+
+  useEffect(() => {
+    const request = new AbortController()
+    findHBonds(trajectory.id, request.signal).then(
+      (found) => {
+        if (!request.signal.aborted) setEntry(found)
+      },
+      // H bonds are optional, so without an index the buttons are simply not offered.
+      () => {},
+    )
+    return () => request.abort()
+  }, [trajectory])
+
+  // Download the bonds only once they are asked for.
+  useEffect(() => {
+    if (!wanted || !entry || hbonds) return
+    const request = new AbortController()
+    loadHBonds(entry, trajectory, request.signal).then(
+      (loaded) => {
+        if (!request.signal.aborted) setHBonds(loaded)
+      },
+      (error) => {
+        if (request.signal.aborted) return
+        console.error(error)
+        setBondError(true)
+        setKind(undefined)
+      },
+    )
+    return () => request.abort()
+  }, [wanted, entry, hbonds, trajectory])
 
   useLayoutEffect(() => {
     if (!container.current) return
@@ -79,24 +124,28 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   }, [trajectory])
 
   useLayoutEffect(() => {
-    const counts = scene.current?.show(frame, {
-      species,
-      selected,
-      contactOnly,
-      showSubstrate,
-      showDissociated,
-    })
+    const counts = scene.current?.show(
+      frame,
+      { species, selected, contactOnly, showSubstrate, showDissociated },
+      kind && hbonds && { data: hbonds, filter: { kind, sizes } },
+    )
     if (!counts || !summary.current) return
     const parts = [`${counts.contact} contact-layer waters`, `${counts.bulk} beyond it`]
     if (counts.dissociated) parts.push(`${counts.dissociated} dissociated`)
     summary.current.textContent = `This frame: ${parts.join(', ')} · Cell area: ${cellArea(trajectory).toFixed(2)} nm²`
-  }, [trajectory, frame, species, selected, contactOnly, showSubstrate, showDissociated])
+  }, [trajectory, frame, species, selected, contactOnly, showSubstrate, showDissociated, hbonds, kind, sizes])
 
   useEffect(() => {
     if (!playing) return
     const timer = setInterval(() => setFrame((now) => (now + 1) % trajectory.frames), FRAME_MS)
     return () => clearInterval(timer)
   }, [playing, trajectory])
+
+  function toggleSize(size: number) {
+    const next = new Set(sizes)
+    if (!next.delete(size)) next.add(size)
+    setSizes(next)
+  }
 
   const time = (index: number) => `${Number((index * trajectory.picoseconds).toFixed(2))} ps`
 
@@ -154,6 +203,49 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
           Reset view
         </button>
       </div>
+      {entry && (
+        <div className="player bond-row">
+          <div className="bond-kinds" role="group" aria-label="Hydrogen bonds">
+            {bondButtons
+              .filter((button) => button.kind !== 'surface' || entry.surface)
+              .map((button) => (
+                <button
+                  key={button.kind}
+                  type="button"
+                  aria-pressed={kind === button.kind}
+                  onClick={() => {
+                    setBondError(false)
+                    setKind(kind === button.kind ? undefined : button.kind)
+                  }}
+                >
+                  {button.label}
+                </button>
+              ))}
+          </div>
+          {kind === 'rings' && (
+            <div className="ring-sizes" role="group" aria-label="Waters in the ring">
+              <span>Waters in ring</span>
+              <button type="button" aria-pressed={sizes.size === 0} onClick={() => setSizes(allSizes)}>
+                All
+              </button>
+              {ringSizes.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  aria-pressed={sizes.has(size)}
+                  onClick={() => toggleSize(size)}
+                >
+                  <span className="swatch" style={{ background: ringColors[size] }} aria-hidden="true" />
+                  {size}
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="bond-status" role="status">
+            {bondError ? 'Could not load the H-bonds.' : kind && !hbonds ? 'Loading H-bonds…' : ''}
+          </span>
+        </div>
+      )}
       <p className="trajectory-key">
         <span className="swatch" style={{ background: bulkColor }} /> Bulk
         <span className="dash" /> Top of contact layer

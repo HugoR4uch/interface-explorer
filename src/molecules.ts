@@ -1,12 +1,60 @@
 import * as $3Dmol from '3dmol'
 import type { AtomSpec, GLModel, GLShape, GLViewer } from '3dmol'
+import { bondLines, ringColors, selectBonds } from './hbonds'
+import type { BondFilter } from './hbonds'
 import { dissociatedColor, waterLooks } from './species'
-import type { WaterFilter } from './species'
-import type { Trajectory } from './types'
+import type { WaterFilter, WaterLook } from './species'
+import type { HBonds, Trajectory } from './types'
 
 // Longest O–H bond drawn, in Å. Longer pairs are molecules split by wrapping.
 const BOND_MAX = 1.4
 const SUBSTRATE_RADIUS: Record<string, number> = { H: 0.3, B: 0.5, C: 0.5, N: 0.5, O: 0.65, F: 0.7 }
+
+const DASH = 0.24
+const GAP = 0.17
+const bondColor = '#2b9db5'
+const faintBondColor = '#b3c9d0'
+
+type Point = [number, number, number]
+
+/** Thin dashed rods, collected into one mesh because there can be hundreds per frame. */
+class Dashes {
+  private readonly vertices: { x: number; y: number; z: number }[] = []
+  private readonly normals: { x: number; y: number; z: number }[] = []
+  private readonly faces: number[] = []
+
+  add([x, y, z]: Point, end: Point, radius: number) {
+    const [dx, dy, dz] = [end[0] - x, end[1] - y, end[2] - z]
+    const length = Math.hypot(dx, dy, dz)
+    if (length < 0.05) return
+    const along = new $3Dmol.Vector3(dx / length, dy / length, dz / length)
+    const other = Math.abs(along.z) < 0.9 ? new $3Dmol.Vector3(0, 0, 1) : new $3Dmol.Vector3(1, 0, 0)
+    const side = new $3Dmol.Vector3().crossVectors(along, other).normalize()
+    const up = new $3Dmol.Vector3().crossVectors(side, along)
+    const corners = [side, up, side.clone().negate(), up.clone().negate()]
+    for (let from = 0; from < length; from += DASH + GAP) {
+      const first = this.vertices.length
+      for (const at of [from, Math.min(length, from + DASH)]) {
+        for (const n of corners) {
+          this.vertices.push({
+            x: x + along.x * at + n.x * radius,
+            y: y + along.y * at + n.y * radius,
+            z: z + along.z * at + n.z * radius,
+          })
+          this.normals.push({ x: n.x, y: n.y, z: n.z })
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        const [a, b] = [first + i, first + ((i + 1) % 4)]
+        this.faces.push(a, b + 4, b, a, a + 4, b + 4)
+      }
+    }
+  }
+
+  shape(viewer: GLViewer, color: string): GLShape {
+    return viewer.addCustom({ vertexArr: this.vertices, normalArr: this.normals, faceArr: this.faces, color })
+  }
+}
 
 const elementColors = $3Dmol.elementColors.Jmol as Record<string, number>
 const hidden = {}
@@ -25,6 +73,7 @@ export class Scene {
   /** Position of each water oxygen in `trajectory.oxygens`, by atom index. */
   private readonly waterOf: Map<number, number>
   private boundary: GLShape[] = []
+  private bonds: GLShape[] = []
 
   constructor(element: HTMLElement, trajectory: Trajectory) {
     this.trajectory = trajectory
@@ -83,6 +132,27 @@ export class Scene {
     )
   }
 
+  private drawBonds(frame: number, data: HBonds, filter: BondFilter, looks: WaterLook[], showSubstrate: boolean) {
+    const { cell, oxygens } = this.trajectory
+    const lookOf = (atom: number) => looks[this.waterOf.get(atom) ?? -1]
+    const visible = (atom: number) => (this.waterOf.has(atom) ? lookOf(atom).visible : showSubstrate)
+    const point = (atom: number): Point => {
+      const { x, y, z } = this.atoms[atom]
+      return [x!, y!, z!]
+    }
+    const dashes = new Map<string, Dashes>()
+    for (const bond of selectBonds(data, oxygens, this.waterOf, frame, filter, visible)) {
+      // Bonds within the bulk stay in the background, as bulk water does.
+      const faint = !bond.ring && lookOf(bond.donor)?.faint && lookOf(bond.acceptor)?.faint
+      const color = bond.ring ? ringColors[bond.ring] : faint ? faintBondColor : bondColor
+      if (!dashes.has(color)) dashes.set(color, new Dashes())
+      for (const [start, end] of bondLines(point(bond.hydrogen), point(bond.acceptor), cell)) {
+        dashes.get(color)!.add(start, end, bond.ring ? 0.12 : faint ? 0.045 : 0.075)
+      }
+    }
+    this.bonds = Array.from(dashes, ([color, mesh]) => mesh.shape(this.viewer, color))
+  }
+
   private drawCell() {
     const corner = this.corner.bind(this)
     for (const a of [0, 1]) {
@@ -98,7 +168,11 @@ export class Scene {
   }
 
   /** Show a frame, and return the number of waters of each kind in it. */
-  show(frame: number, filter: WaterFilter & { showSubstrate: boolean }) {
+  show(
+    frame: number,
+    filter: WaterFilter & { showSubstrate: boolean },
+    hbonds?: { data: HBonds; filter: BondFilter },
+  ) {
     const { oxygens, hydrogens, parents } = this.trajectory
     this.move(frame)
     // Clears every style and marks the model for redrawing.
@@ -139,6 +213,9 @@ export class Scene {
       oxygen.bonds!.push(index)
       oxygen.bondOrder!.push(1)
     })
+    for (const shape of this.bonds) this.viewer.removeShape(shape)
+    this.bonds = []
+    if (hbonds) this.drawBonds(frame, hbonds.data, hbonds.filter, looks, filter.showSubstrate)
     this.drawBoundary(frame)
     this.viewer.render()
     return counts
