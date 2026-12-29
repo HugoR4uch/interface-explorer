@@ -1,30 +1,28 @@
 import { useLayoutEffect, useRef } from 'react'
 
 // One cycle, in seconds: waters land, the slab tips, they slide off and fade, it levels again.
-const CYCLE = 4.8
+const CYCLE = 3.65
 const FALL = 0.42
-const TIP = [2.05, 2.5]
-const LEVEL = [4.05, 4.55]
+const TIP = [1.6, 2.05]
+const LEVEL = [2.95, 3.45]
 const FADE = 0.85
 
 const TILT = 27 * (Math.PI / 180)
 const SLIDE = 260 // Acceleration along the tipped slab, in px s⁻²
 const GRAVITY = 420
-const EDGE = 58 // Half the length of the slab
+const EDGE = 40 // Half the length of the slab
 
 // Position along the slab, landing time and resting angle of each water.
 const waters = [
-  { at: -45, lands: 1.05, angle: -14 },
-  { at: -27, lands: 0.45, angle: 160 },
-  { at: -9, lands: 1.4, angle: 12 },
-  { at: 9, lands: 0.75, angle: -165 },
-  { at: 27, lands: 1.7, angle: 18 },
-  { at: 45, lands: 1.2, angle: 172 },
+  { at: -27, lands: 0.72, angle: -14 },
+  { at: -9, lands: 1.25, angle: 160 },
+  { at: 9, lands: 0.45, angle: 12 },
+  { at: 27, lands: 0.98, angle: -165 },
 ]
 const PIVOT = [90, 84]
 const REST = -17 // Height of a resting water relative to the pivot
 const slab = [0, 1].flatMap((row) =>
-  Array.from({ length: 7 - row }, (_, i) => ({ x: (i - (6 - row) / 2) * 18, y: row * 14 })),
+  Array.from({ length: 5 - row }, (_, i) => ({ x: (i - (4 - row) / 2) * 18, y: row * 14 })),
 )
 
 const ease = (t: number, [start, end]: number[]) => {
