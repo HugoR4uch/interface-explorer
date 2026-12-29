@@ -71,3 +71,11 @@ python scripts/export_hbonds.py
 - **Nothing is recalculated.** Bonds come from the saved donor and acceptor lists (O–O below 3.5 Å, H···O below 2.5 Å, H–O–O angle below 30°). Rings come from the saved ring analysis: shortest-path rings of 3–10 intact waters that do not wrap around the cell. The export checks every bond and ring against the trajectory.
 - **H-bonds** shows every bond involving a water. **Rings** shows only bonds that belong to a ring, coloured by the smallest ring drawn through them. **Surface H-bonds** shows only bonds between water and surface oxygens. Bonds within the surface are left out, and halides are not counted as acceptors.
 - **Hidden atoms:** a bond is drawn only if both ends are visible, and a ring only if all its waters are. Bonds that cross the side of the cell are drawn as two stubs.
+
+## Water colours in the 3D view
+
+Waters start coloured by element. **All** colours every water by species, and pressing it again goes back to element colours. Choosing species shows only those. Dissociated water keeps its own colour.
+
+## Smoothing
+
+The Smoothing slider in the 3D view draws each atom at its mean position over a window centred on the current frame, up to 2 ps. Atoms are followed across the sides of the cell before averaging, and the window is cut short at the ends of the trajectory. The top of the contact layer is averaged too. Species, H-bonds and rings stay those of the current frame. O–H bonds look shorter with long windows, because waters rotate while they are averaged.

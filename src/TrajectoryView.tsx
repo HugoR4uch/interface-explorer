@@ -1,14 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { findHBonds, loadHBonds, loadTrajectory } from './data'
 import type { HBondEntry } from './data'
 import { ringColors, ringSizes } from './hbonds'
 import type { BondKind } from './hbonds'
 import { Loader } from './Loader'
-import { Scene } from './molecules'
+import { elementColor, Scene } from './molecules'
 import { bulkColor, dissociatedColor, hasDissociation } from './species'
 import type { HBonds, Species, Trajectory } from './types'
 
 const FRAME_MS = 80
+const MAX_SMOOTHING_PS = 2
 const allSizes: ReadonlySet<number> = new Set()
 const bondButtons: { kind: BondKind; label: string }[] = [
   { kind: 'hbonds', label: 'H-bonds' },
@@ -20,6 +21,8 @@ interface Props {
   id: string
   species: Species[]
   selected: ReadonlySet<number>
+  /** Colour waters by element instead of species. */
+  byElement: boolean
 }
 
 function hasWebGL(): boolean {
@@ -29,7 +32,7 @@ function hasWebGL(): boolean {
 }
 
 /** Load one interface's trajectory. Remount with a new `key` to change interface. */
-export default function TrajectoryView({ id, species, selected }: Props) {
+export default function TrajectoryView({ id, species, selected, byElement }: Props) {
   const [trajectory, setTrajectory] = useState<Trajectory>()
   const [message, setMessage] = useState('')
 
@@ -51,13 +54,13 @@ export default function TrajectoryView({ id, species, selected }: Props) {
   }, [id])
 
   return trajectory ? (
-    <Player trajectory={trajectory} species={species} selected={selected} />
+    <Player trajectory={trajectory} species={species} selected={selected} byElement={byElement} />
   ) : message ? (
     <p className="plot-status" role="status">
       {message}
     </p>
   ) : (
-    <Loader label="Loading trajectory" />
+    <Loader />
   )
 }
 
@@ -66,7 +69,7 @@ function cellArea({ cell: [[ax, ay], [bx, by]] }: Trajectory) {
   return Math.abs(ax * by - ay * bx) / 100
 }
 
-function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { trajectory: Trajectory }) {
+function Player({ trajectory, species, selected, byElement }: Omit<Props, 'id'> & { trajectory: Trajectory }) {
   const container = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene>(null)
   const summary = useRef<HTMLSpanElement>(null)
@@ -82,6 +85,8 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   const [bondError, setBondError] = useState(false)
   const [kind, setKind] = useState<BondKind>()
   const [sizes, setSizes] = useState(allSizes)
+  // Frames averaged either side of the current one.
+  const [reach, setReach] = useState(0)
   const wanted = kind !== undefined
 
   useEffect(() => {
@@ -126,14 +131,15 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   useLayoutEffect(() => {
     const counts = scene.current?.show(
       frame,
-      { species, selected, contactOnly, showSubstrate, showDissociated },
+      { species, selected, contactOnly, showSubstrate, showDissociated, byElement },
       kind && hbonds && { data: hbonds, filter: { kind, sizes } },
+      reach,
     )
     if (!counts || !summary.current) return
     const parts = [`${counts.contact} contact-layer waters`, `${counts.bulk} beyond it`]
     if (counts.dissociated) parts.push(`${counts.dissociated} dissociated`)
     summary.current.textContent = `This frame: ${parts.join(', ')} · Cell area: ${cellArea(trajectory).toFixed(2)} nm²`
-  }, [trajectory, frame, species, selected, contactOnly, showSubstrate, showDissociated, hbonds, kind, sizes])
+  }, [trajectory, frame, species, selected, contactOnly, showSubstrate, showDissociated, byElement, hbonds, kind, sizes, reach])
 
   useEffect(() => {
     if (!playing) return
@@ -148,6 +154,8 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
   }
 
   const time = (index: number) => `${Number((index * trajectory.picoseconds).toFixed(2))} ps`
+
+  const span = `${(2 * reach * trajectory.picoseconds).toFixed(1)} ps`
 
   if (!supported) {
     return <p className="plot-status">The 3D viewer needs WebGL, which is not available here.</p>
@@ -203,8 +211,8 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
           Reset view
         </button>
       </div>
-      {entry && (
-        <div className="player bond-row">
+      <div className="player bond-row">
+        {entry && (
           <div className="bond-kinds" role="group" aria-label="Hydrogen bonds">
             {bondButtons
               .filter((button) => button.kind !== 'surface' || entry.surface)
@@ -222,35 +230,62 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
                 </button>
               ))}
           </div>
-          {kind === 'rings' && (
-            <div className="ring-sizes" role="group" aria-label="Waters in the ring">
-              <span>Waters in ring</span>
-              <button type="button" aria-pressed={sizes.size === 0} onClick={() => setSizes(allSizes)}>
-                All
+        )}
+        <span className="bond-status" role="status">
+          {bondError ? 'Could not load the H-bonds.' : kind && !hbonds ? 'Loading H-bonds…' : ''}
+        </span>
+        <label className="smoothing">
+          Smoothing
+          <input
+            type="range"
+            min={0}
+            max={Math.round(MAX_SMOOTHING_PS / 2 / trajectory.picoseconds)}
+            value={reach}
+            aria-valuetext={reach ? span : 'Off'}
+            onChange={(event) => setReach(Number(event.target.value))}
+          />
+          <output>{reach ? span : 'Off'}</output>
+        </label>
+        {kind === 'rings' && (
+          <div className="ring-sizes" role="group" aria-label="Waters in the ring">
+            <span>Waters in ring</span>
+            <button type="button" aria-pressed={sizes.size === 0} onClick={() => setSizes(allSizes)}>
+              All
+            </button>
+            {ringSizes.map((size) => (
+              <button
+                key={size}
+                type="button"
+                aria-pressed={sizes.has(size)}
+                onClick={() => toggleSize(size)}
+              >
+                <span className="swatch" style={{ background: ringColors[size] }} aria-hidden="true" />
+                {size}
               </button>
-              {ringSizes.map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  aria-pressed={sizes.has(size)}
-                  onClick={() => toggleSize(size)}
-                >
-                  <span className="swatch" style={{ background: ringColors[size] }} aria-hidden="true" />
-                  {size}
-                </button>
-              ))}
-            </div>
-          )}
-          <span className="bond-status" role="status">
-            {bondError ? 'Could not load the H-bonds.' : kind && !hbonds ? 'Loading H-bonds…' : ''}
-          </span>
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </div>
       <p className="trajectory-key">
-        <span className="swatch" style={{ background: bulkColor }} /> Bulk
+        {byElement ? (
+          ['O', 'H'].map((element) => (
+            <Fragment key={element}>
+              <span className="swatch outlined" style={{ background: elementColor(element) }} /> {element}
+            </Fragment>
+          ))
+        ) : (
+          <>
+            <span className="swatch" style={{ background: bulkColor }} /> Bulk
+          </>
+        )}
         <span className="dash" /> Top of contact layer
         <span className="counts" ref={summary} />
       </p>
+      {reach > 0 && (
+        <p className="smoothing-note">
+          Positions are averaged over {span}. Colours, H-bonds and rings are those of the current frame.
+        </p>
+      )}
     </div>
   )
 }

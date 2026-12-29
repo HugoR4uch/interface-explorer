@@ -63,14 +63,17 @@ export interface WaterFilter {
   selected: ReadonlySet<number>
   contactOnly: boolean
   showDissociated: boolean
+  /** Colour intact waters by element instead of species. */
+  byElement: boolean
 }
 
 /** How one water is drawn in one frame. */
 export interface WaterLook {
   kind: 'contact' | 'bulk' | 'dissociated'
-  color: string
+  /** Missing if each atom takes its element's colour. */
+  color?: string
   visible: boolean
-  /** Drawn smaller, as background. */
+  /** Fully bulk water, whose H bonds are drawn lighter. */
   faint: boolean
 }
 
@@ -78,7 +81,7 @@ export interface WaterLook {
 export function waterLooks(
   { codes, oxygens }: Trajectory,
   frame: number,
-  { species, selected, contactOnly, showDissociated }: WaterFilter,
+  { species, selected, contactOnly, showDissociated, byElement }: WaterFilter,
 ): WaterLook[] {
   const colors = new Map(species.map(({ id, color }) => [id, color]))
   const start = frame * oxygens.length
@@ -89,12 +92,12 @@ export function waterLooks(
     const contact = (code & CONTACT) !== 0
     // Partially bulk water keeps its colour on both sides of the contact-layer edge.
     if (!contact && state !== PARTIALLY_BULK) {
-      return { kind: 'bulk', color: bulkColor, visible: !contactOnly, faint: true }
+      return { kind: 'bulk', color: byElement ? undefined : bulkColor, visible: !contactOnly, faint: true }
     }
     const id = colors.has(state) ? state : OTHER_SPECIES
     return {
       kind: contact ? 'contact' : 'bulk',
-      color: colors.get(state) ?? otherColor,
+      color: byElement ? undefined : (colors.get(state) ?? otherColor),
       visible: (contact || !contactOnly) && (selected.size === 0 || selected.has(id)),
       faint: false,
     }

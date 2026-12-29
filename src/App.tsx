@@ -33,6 +33,8 @@ function App() {
   const [selected, setSelected] = useState(noSpecies)
   // P(z) starts with every species drawn, so it keeps track of the ones switched off.
   const [hiddenCurves, setHiddenCurves] = useState(noSpecies)
+  // In the 3D view, waters are coloured by element until species are switched on.
+  const [allIn3D, setAllIn3D] = useState(false)
   const [pose, setPose] = useState(startingPose)
   const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
 
@@ -111,11 +113,18 @@ function App() {
     const next = new Set(current)
     if (!next.delete(id)) next.add(id)
     update(next)
+    if (is3D) setAllIn3D(false)
   }
 
-  /** Show only the total. In P(z), pressing it again brings every species back. */
-  function showTotal() {
-    if (view === 'height') setHiddenCurves(curves.size ? new Set(bundle?.species.map(({ id }) => id)) : noSpecies)
+  /**
+   * Show only the total. In P(z), pressing it again brings every species back. In the 3D
+   * view, it colours every species, and pressing it again goes back to element colours.
+   */
+  function toggleAll() {
+    if (is3D) {
+      setAllIn3D(selected.size > 0 || !allIn3D)
+      setSelected(noSpecies)
+    } else if (view === 'height') setHiddenCurves(curves.size ? new Set(bundle?.species.map(({ id }) => id)) : noSpecies)
     else setSelected(noSpecies)
   }
 
@@ -223,12 +232,13 @@ function App() {
           </div>
           <div className="chart-stage" data-view={view} aria-busy={!plot && !error && !(is3D && bundle)}>
             {is3D && bundle && !error ? (
-              <Suspense fallback={<Loader label="Loading 3D viewer" />}>
+              <Suspense fallback={<Loader />}>
                 <TrajectoryView
                   key={interfaceId}
                   id={interfaceId}
                   species={bundle.species}
                   selected={selected}
+                  byElement={!allIn3D && selected.size === 0}
                 />
               </Suspense>
             ) : plot && 'draw' in plot && view === 'orientation' ? (
@@ -240,7 +250,7 @@ function App() {
                 {error || (plot && 'message' in plot && plot.message)}
               </p>
             ) : (
-              <Loader label="Loading interface data" />
+              <Loader />
             )}
           </div>
           <section className="species-section" aria-labelledby="species-title">
@@ -255,10 +265,14 @@ function App() {
                 <SpeciesPicker
                   species={bundle.species}
                   selected={shown}
-                  totalAlwaysOn={view === 'height'}
+                  all={
+                    is3D
+                      ? { label: 'All', pressed: allIn3D && selected.size === 0 }
+                      : { label: 'Total', pressed: view === 'height' || shown.size === 0 }
+                  }
                   showOther={is3D}
                   onToggle={toggleSpecies}
-                  onClear={showTotal}
+                  onAll={toggleAll}
                 />
               )}
             </div>

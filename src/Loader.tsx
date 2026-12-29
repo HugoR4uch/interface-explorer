@@ -64,7 +64,7 @@ function place({ at, lands, angle }: (typeof waters)[number], t: number, tilt: n
 }
 
 /** Waters covering a surface, being tipped off, and covering it again. */
-export function Loader({ label }: { label: string }) {
+export function Loader() {
   const svg = useRef<SVGSVGElement>(null)
 
   useLayoutEffect(() => {
@@ -94,7 +94,7 @@ export function Loader({ label }: { label: string }) {
   }, [])
 
   return (
-    <div className="loader" role="status" aria-label={label}>
+    <div className="loader" role="status">
       <svg ref={svg} viewBox="0 0 200 150" aria-hidden="true">
         <g transform={`translate(${PIVOT.join(' ')})`}>
           <g data-part="slab">
@@ -109,6 +109,7 @@ export function Loader({ label }: { label: string }) {
           ))}
         </g>
       </svg>
+      <p>Loading data</p>
     </div>
   )
 }

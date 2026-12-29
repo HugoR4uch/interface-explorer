@@ -115,6 +115,7 @@ h3 { margin: 0; font-size: .9rem; }
 .species button:hover { border-color: #8db2b5; }
 .species button[aria-pressed="true"] { background: var(--accent-pale); border-color: #94bdc0; color: #004d57; }
 .swatch { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--swatch, #263740); }
+.swatch.outlined { box-shadow: 0 0 0 1px #8b9ca3; }
 .density { color: var(--muted); font-variant-numeric: tabular-nums; }
 .selection { margin: 9px 0 0; line-height: 1.4; }
 .selection:empty { display: none; }
@@ -161,6 +162,8 @@ h3 { margin: 0; font-size: .9rem; }
 
 .loader { width: min(100%, 250px); }
 .loader svg { display: block; width: 100%; overflow: visible; }
+/* Centred under the slab, which sits slightly left of the middle to leave room for falling waters. */
+.loader p { margin: 2px 10% 0 0; text-align: center; color: var(--muted); font-size: .85rem; letter-spacing: .02em; }
 .slab-atom { fill: #8fa9b2; stroke: #5d7781; stroke-width: 1.2; }
 .loader-o { fill: #e5342c; stroke: #a01713; stroke-width: 1; }
 .loader-h { fill: #fff; stroke: #667a82; stroke-width: 1.2; }
@@ -177,7 +180,13 @@ h3 { margin: 0; font-size: .9rem; }
 .bond-kinds, .ring-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ring-sizes { color: var(--muted); }
 .ring-sizes button { padding: 6px 9px; gap: 5px; color: var(--ink); }
+.ring-sizes { flex-basis: 100%; }
 .bond-status { color: var(--muted); }
+.bond-status:empty { display: none; }
+.smoothing { display: flex; align-items: center; gap: 10px; margin-left: auto; color: var(--muted); }
+.player .smoothing input { flex: 0 1 150px; }
+.player .smoothing output { min-width: 3.6em; color: var(--ink); }
+.smoothing-note { margin: 0; padding: 0 8px 6px; color: var(--muted); font-size: .75rem; }
 .trajectory-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 2px 8px 6px; color: var(--muted); font-size: .75rem; }
 .trajectory-key .swatch:not(:first-child) { margin-left: 8px; }
 .dash { width: 18px; margin-left: 8px; border-top: 2px dashed var(--ink); }

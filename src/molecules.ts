@@ -2,6 +2,7 @@ import * as $3Dmol from '3dmol'
 import type { AtomSpec, GLModel, GLShape, GLViewer } from '3dmol'
 import { bondLines, ringColors, selectBonds } from './hbonds'
 import type { BondFilter } from './hbonds'
+import { frameWindow, Smoother } from './smoothing'
 import { dissociatedColor, waterLooks } from './species'
 import type { WaterFilter, WaterLook } from './species'
 import type { HBonds, Trajectory } from './types'
@@ -59,6 +60,9 @@ class Dashes {
 const elementColors = $3Dmol.elementColors.Jmol as Record<string, number>
 const hidden = {}
 
+export const elementColor = (element: string) =>
+  `#${(elementColors[element] ?? 0x9aa5ab).toString(16).padStart(6, '0')}`
+
 function look(color: string, radius: number, stick: number): AtomSpec['style'] {
   return { sphere: { radius, color }, stick: { radius: stick, color } }
 }
@@ -72,6 +76,7 @@ export class Scene {
   private readonly substrate: [AtomSpec, AtomSpec['style']][]
   /** Position of each water oxygen in `trajectory.oxygens`, by atom index. */
   private readonly waterOf: Map<number, number>
+  private smoother?: Smoother
   private boundary: GLShape[] = []
   private bonds: GLShape[] = []
 
@@ -88,7 +93,7 @@ export class Scene {
     this.substrate = this.atoms.flatMap((atom, index) => {
       if (liquid.has(index)) return []
       const elem = trajectory.elements[index]
-      const color = `#${(elementColors[elem] ?? 0x9aa5ab).toString(16).padStart(6, '0')}`
+      const color = elementColor(elem)
       return [[atom, { sphere: { radius: SUBSTRATE_RADIUS[elem] ?? 1.05, color } }]]
     })
     this.move(0)
@@ -96,7 +101,18 @@ export class Scene {
     this.resetView()
   }
 
-  private move(frame: number) {
+  /** Place the atoms, averaged over `reach` frames either side. */
+  private move(frame: number, reach = 0) {
+    if (reach > 0) {
+      this.smoother ??= new Smoother(this.trajectory)
+      const mean = this.smoother.positions(frame, reach)
+      this.atoms.forEach((atom, i) => {
+        atom.x = mean[i * 3]
+        atom.y = mean[i * 3 + 1]
+        atom.z = mean[i * 3 + 2]
+      })
+      return
+    }
     const { positions, resolution } = this.trajectory
     let i = frame * this.atoms.length * 3
     for (const atom of this.atoms) {
@@ -115,9 +131,11 @@ export class Scene {
   }
 
   /** Outline the top of the contact layer, which moves with the surface. */
-  private drawBoundary(frame: number) {
+  private drawBoundary(frame: number, reach: number) {
     for (const shape of this.boundary) this.viewer.removeShape(shape)
-    const z = this.trajectory.contactTop[frame]
+    const { contactTop, frames } = this.trajectory
+    const heights = contactTop.slice(...frameWindow(frame, reach, frames))
+    const z = heights.reduce((sum, height) => sum + height, 0) / heights.length
     const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => ({ ...this.corner(i, j, 0), z }))
     this.boundary = corners.map((start, i) =>
       this.viewer.addCylinder({
@@ -142,7 +160,7 @@ export class Scene {
     }
     const dashes = new Map<string, Dashes>()
     for (const bond of selectBonds(data, oxygens, this.waterOf, frame, filter, visible)) {
-      // Bonds within the bulk stay in the background, as bulk water does.
+      // Bonds within the bulk stay in the background.
       const faint = !bond.ring && lookOf(bond.donor)?.faint && lookOf(bond.acceptor)?.faint
       const color = bond.ring ? ringColors[bond.ring] : faint ? faintBondColor : bondColor
       if (!dashes.has(color)) dashes.set(color, new Dashes())
@@ -172,9 +190,10 @@ export class Scene {
     frame: number,
     filter: WaterFilter & { showSubstrate: boolean },
     hbonds?: { data: HBonds; filter: BondFilter },
+    reach = 0,
   ) {
     const { oxygens, hydrogens, parents } = this.trajectory
-    this.move(frame)
+    this.move(frame, reach)
     // Clears every style and marks the model for redrawing.
     this.model.setStyle({}, hidden)
     if (filter.showSubstrate) {
@@ -183,12 +202,12 @@ export class Scene {
 
     const looks = waterLooks(this.trajectory, frame, filter)
     const counts = { contact: 0, bulk: 0, dissociated: 0 }
-    looks.forEach(({ kind, color, visible, faint }, water) => {
+    looks.forEach(({ kind, color, visible }, water) => {
       counts[kind]++
       const atom = this.atoms[oxygens[water]]
       atom.bonds = []
       atom.bondOrder = []
-      if (visible) atom.style = look(color, faint ? 0.25 : 0.4, faint ? 0.07 : 0.12)
+      if (visible) atom.style = look(color ?? elementColor('O'), 0.4, 0.12)
     })
 
     const start = frame * hydrogens.length
@@ -199,12 +218,12 @@ export class Scene {
       const parent = parents[start + i]
       const water = this.waterOf.get(parent)
       // A hydrogen on the surface or on nothing has left its water.
-      const { color, visible, faint } =
+      const { color, visible } =
         water === undefined
-          ? { color: dissociatedColor, visible: filter.showDissociated, faint: false }
+          ? { color: dissociatedColor, visible: filter.showDissociated }
           : looks[water]
       if (!visible) return
-      atom.style = look(color, faint ? 0.15 : 0.24, faint ? 0.07 : 0.12)
+      atom.style = look(color ?? elementColor('H'), 0.24, 0.12)
       if (water === undefined) return
       const oxygen = this.atoms[parent]
       if (Math.hypot(atom.x! - oxygen.x!, atom.y! - oxygen.y!, atom.z! - oxygen.z!) > BOND_MAX) return
@@ -216,7 +235,7 @@ export class Scene {
     for (const shape of this.bonds) this.viewer.removeShape(shape)
     this.bonds = []
     if (hbonds) this.drawBonds(frame, hbonds.data, hbonds.filter, looks, filter.showSubstrate)
-    this.drawBoundary(frame)
+    this.drawBoundary(frame, reach)
     this.viewer.render()
     return counts
   }

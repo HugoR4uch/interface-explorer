@@ -5,22 +5,22 @@ import type { Species } from './types'
 interface Props {
   species: Species[]
   selected: ReadonlySet<number>
-  /** Keep Total switched on, for plots that always draw it. */
-  totalAlwaysOn: boolean
+  /** The button that stands for every species together. */
+  all: { label: string; pressed: boolean }
   /** Offer a button for species below the density cutoff. */
   showOther: boolean
   onToggle: (id: number) => void
-  onClear: () => void
+  onAll: () => void
 }
 
 const swatch = (color: string) => ({ '--swatch': color }) as CSSProperties
 
-export function SpeciesPicker({ species, selected, totalAlwaysOn, showOther, onToggle, onClear }: Props) {
+export function SpeciesPicker({ species, selected, all, showOther, onToggle, onAll }: Props) {
   return (
     <>
-      <button type="button" aria-pressed={totalAlwaysOn || selected.size === 0} onClick={onClear}>
+      <button type="button" aria-pressed={all.pressed} onClick={onAll}>
         <span className="swatch" style={swatch('#263740')} aria-hidden="true" />
-        Total
+        {all.label}
       </button>
       {species.map(({ id, name, color, density }) => (
         <button
