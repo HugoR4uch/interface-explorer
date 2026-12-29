@@ -387,6 +387,27 @@ function drawSurface(
   text(ctx, 'Surface', box.x, box.y - 12, 'left', ink)
 }
 
+/**
+ * Where a heatmap sits in its canvas. The surface goes beside the map, or below it
+ * when the canvas is taller than wide.
+ */
+export function heatmapBox(width: number, height: number, view: 'xy' | 'orientation', surface = false) {
+  const aspect = view === 'xy' ? 1 : 1.65
+  const stack = surface && height > width
+  const beside = surface && !stack
+  const w = beside
+    ? Math.min((width - 200) / 2, height - 72)
+    : Math.min(width - 136, ((stack ? height / 2 : height) - 72) * aspect)
+  const h = w / aspect
+  return {
+    x: beside ? (width - 2 * w - 200) / 2 + 54 : (width - w) / 2 - 14,
+    y: ((stack ? height / 2 : height) - h) / 2 - 7,
+    w,
+    h,
+    stack,
+  }
+}
+
 export function drawHeatmap(
   canvas: HTMLCanvasElement,
   source: HeatmapSource,
@@ -399,20 +420,8 @@ export function drawHeatmap(
   const xy = source.view === 'xy' ? source.data : null
   const surface = source.view === 'xy' && source.surface.length ? source.surface : null
   const isXY = xy !== null
-  const aspect = isXY ? 1 : 1.65
-  // The surface sits beside the map, or below it when the canvas is taller than wide.
-  const stack = surface !== null && height > width
-  const beside = surface !== null && !stack
-  const w = beside
-    ? Math.min((width - 200) / 2, height - 72)
-    : Math.min(width - 136, ((stack ? height / 2 : height) - 72) * aspect)
-  const h = w / aspect
-  const box = {
-    x: beside ? (width - 2 * w - 200) / 2 + 54 : (width - w) / 2 - 14,
-    y: ((stack ? height / 2 : height) - h) / 2 - 7,
-    w,
-    h,
-  }
+  const { stack, ...box } = heatmapBox(width, height, source.view, surface !== null)
+  const { w, h } = box
   const [xmin, xmax] = xy ? [-xy.limit, xy.limit] : [0, 180]
   const [ymin, ymax] = xy ? [-xy.limit, xy.limit] : [0, 90]
   const scaleX = w / (xmax - xmin)

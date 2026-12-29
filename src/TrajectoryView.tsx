@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { loadTrajectory } from './data'
+import { Loader } from './Loader'
 import { Scene } from './molecules'
 import { bulkColor, dissociatedColor, hasDissociation } from './species'
 import type { Species, Trajectory } from './types'
@@ -21,7 +22,7 @@ function hasWebGL(): boolean {
 /** Load one interface's trajectory. Remount with a new `key` to change interface. */
 export default function TrajectoryView({ id, species, selected }: Props) {
   const [trajectory, setTrajectory] = useState<Trajectory>()
-  const [message, setMessage] = useState('Loading trajectory…')
+  const [message, setMessage] = useState('')
 
   useEffect(() => {
     const request = new AbortController()
@@ -42,11 +43,18 @@ export default function TrajectoryView({ id, species, selected }: Props) {
 
   return trajectory ? (
     <Player trajectory={trajectory} species={species} selected={selected} />
-  ) : (
+  ) : message ? (
     <p className="plot-status" role="status">
       {message}
     </p>
+  ) : (
+    <Loader label="Loading trajectory" />
   )
+}
+
+/** In-plane area of the simulation cell in nm². */
+function cellArea({ cell: [[ax, ay], [bx, by]] }: Trajectory) {
+  return Math.abs(ax * by - ay * bx) / 100
 }
 
 function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { trajectory: Trajectory }) {
@@ -81,7 +89,7 @@ function Player({ trajectory, species, selected }: Omit<Props, 'id'> & { traject
     if (!counts || !summary.current) return
     const parts = [`${counts.contact} contact-layer waters`, `${counts.bulk} beyond it`]
     if (counts.dissociated) parts.push(`${counts.dissociated} dissociated`)
-    summary.current.textContent = `This frame: ${parts.join(', ')}`
+    summary.current.textContent = `This frame: ${parts.join(', ')} · Cell area: ${cellArea(trajectory).toFixed(2)} nm²`
   }, [trajectory, frame, species, selected, contactOnly, showSubstrate, showDissociated])
 
   useEffect(() => {

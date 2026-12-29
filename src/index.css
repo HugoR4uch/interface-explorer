@@ -119,6 +119,52 @@ h3 { margin: 0; font-size: .9rem; }
 .selection { margin: 9px 0 0; line-height: 1.4; }
 .selection:empty { display: none; }
 
+.orientation { width: 100%; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 4px; align-items: center; }
+.orientation-map { position: relative; cursor: crosshair; touch-action: pan-y; }
+.chart-stage[data-view="orientation"] canvas { height: clamp(290px, 34vw, 400px); }
+.marker { position: absolute; width: 15px; height: 15px; margin: -7.5px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--ink), inset 0 0 0 1.5px var(--ink); pointer-events: none; }
+.water-model { --theta: #006b78; --phi: #b34700; text-align: center; }
+.water-model svg { display: block; width: 100%; max-width: 380px; margin: auto; cursor: grab; touch-action: none; user-select: none; }
+.water-model svg:active { cursor: grabbing; }
+.water-model svg:focus { outline: none; }
+.water-model svg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.angles { margin: 0; display: flex; justify-content: center; align-items: baseline; gap: 18px; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.angles .pitch { color: var(--theta); min-width: 4.7em; }
+.angles .roll { color: var(--phi); min-width: 4.2em; }
+.angles .region { color: var(--muted); font-size: .75rem; font-weight: 400; min-width: 4em; text-align: left; }
+.hint { margin: 2px 0 0; color: var(--muted); font-size: .72rem; }
+.water-model path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.water-model .plane { fill: #dfe8e9; stroke: #b9c8ca; }
+.water-model .plane-line { stroke: #c6d3d5; stroke-width: .8; }
+.water-model .atom { stroke: #26374066; stroke-width: .8; }
+.water-model .bond { stroke: #c3ced1; stroke-width: 9; }
+.water-model .normal { stroke: var(--ink); stroke-width: 2; }
+.water-model .normal path { fill: var(--ink); stroke: none; }
+.water-model .bisector { stroke: #7b3fc4; stroke-width: 2.4; }
+.water-model .bisector path { fill: #7b3fc4; stroke: none; }
+.water-model .pitch-area { fill: var(--theta); opacity: .1; }
+.water-model .pitch-arc { stroke: var(--theta); stroke-width: 1.8; }
+.water-model .roll-area { fill: var(--phi); opacity: .22; }
+.water-model .roll-arc { stroke: var(--phi); stroke-width: 1.8; }
+.water-model .roll-axis { stroke: var(--phi); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.water-model .hh { stroke: var(--phi); stroke-width: 1.4; }
+.water-model text { font-size: 12px; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.water-model .normal-label { font-weight: 700; font-size: 14px; fill: var(--ink); }
+.water-model .bisector-label { fill: #7b3fc4; }
+.water-model .pitch-label { font-weight: 700; font-size: 15px; fill: var(--theta); }
+.water-model .roll-label { font-weight: 700; font-size: 15px; fill: var(--phi); }
+.water-model .plane-label { fill: var(--muted); stroke: none; font-size: 11px; }
+@container (max-width: 700px) {
+  .orientation { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-bottom: 12px; }
+  .chart-stage[data-view="orientation"] canvas { height: calc((100cqw - 136px) / 1.65 + 80px); }
+}
+
+.loader { width: min(100%, 250px); }
+.loader svg { display: block; width: 100%; overflow: visible; }
+.slab-atom { fill: #8fa9b2; stroke: #5d7781; stroke-width: 1.2; }
+.loader-o { fill: #e5342c; stroke: #a01713; stroke-width: 1; }
+.loader-h { fill: #fff; stroke: #667a82; stroke-width: 1.2; }
+
 .trajectory { width: 100%; }
 .molecules { position: relative; width: 100%; height: clamp(340px, 50vw, 540px); }
 .player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px; font-size: .8rem; }

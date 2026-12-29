@@ -2,6 +2,9 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Chart } from './Chart'
 import { loadBundle, loadManifest } from './data'
+import { Loader } from './Loader'
+import { poseFrom } from './orientation'
+import { OrientationView } from './OrientationView'
 import { buildPlot, views } from './plot'
 import type { Plot } from './plot'
 import { SpeciesPicker } from './SpeciesPicker'
@@ -17,6 +20,7 @@ const modes: { id: Mode; label: string }[] = [
   { id: 'probability', label: 'Probability' },
 ]
 const noSpecies: ReadonlySet<number> = new Set()
+const startingPose = poseFrom(55, 35)
 
 function App() {
   const [manifest, setManifest] = useState<Manifest>()
@@ -27,6 +31,9 @@ function App() {
   const [view, setView] = useState<Tab>('xy')
   const [mode, setMode] = useState<Mode>('energy')
   const [selected, setSelected] = useState(noSpecies)
+  // P(z) starts with every species drawn, so it keeps track of the ones switched off.
+  const [hiddenCurves, setHiddenCurves] = useState(noSpecies)
+  const [pose, setPose] = useState(startingPose)
   const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({})
 
   useEffect(() => {
@@ -70,17 +77,22 @@ function App() {
   const current = result?.id === interfaceId ? result : undefined
   const bundle = current?.bundle
   const error = catalogError || current?.error
+  const curves = useMemo(
+    () => new Set(bundle?.species.map(({ id }) => id).filter((id) => !hiddenCurves.has(id))),
+    [bundle, hiddenCurves],
+  )
+  const active = view === 'height' ? curves : selected
   const plot = useMemo<Plot | undefined>(
     () =>
       manifest && bundle && family && entry && view !== 'visualisation'
-        ? buildPlot(bundle, entry, family, manifest.palette, view, mode, selected)
+        ? buildPlot(bundle, entry, family, manifest.palette, view, mode, active)
         : undefined,
-    [manifest, bundle, family, entry, view, mode, selected],
+    [manifest, bundle, family, entry, view, mode, active],
   )
 
   const is3D = view === 'visualisation'
   // Rare species can only be picked in the 3D view, so the plots ignore that choice.
-  const shown = is3D ? selected : new Set([...selected].filter((id) => id !== OTHER_SPECIES))
+  const shown = is3D ? selected : new Set([...active].filter((id) => id !== OTHER_SPECIES))
 
   let population = views[view].population
   if (view === 'xy' && plot && 'draw' in plot && bundle?.xy) {
@@ -91,12 +103,20 @@ function App() {
   function chooseInterface(id: string) {
     setInterfaceId(id)
     setSelected(noSpecies)
+    setHiddenCurves(noSpecies)
   }
 
   function toggleSpecies(id: number) {
-    const next = new Set(selected)
+    const [current, update] = view === 'height' ? [hiddenCurves, setHiddenCurves] : [selected, setSelected]
+    const next = new Set(current)
     if (!next.delete(id)) next.add(id)
-    setSelected(next)
+    update(next)
+  }
+
+  /** Show only the total. In P(z), pressing it again brings every species back. */
+  function showTotal() {
+    if (view === 'height') setHiddenCurves(curves.size ? new Set(bundle?.species.map(({ id }) => id)) : noSpecies)
+    else setSelected(noSpecies)
   }
 
   function moveTab(event: KeyboardEvent) {
@@ -203,7 +223,7 @@ function App() {
           </div>
           <div className="chart-stage" data-view={view} aria-busy={!plot && !error && !(is3D && bundle)}>
             {is3D && bundle && !error ? (
-              <Suspense fallback={<p className="plot-status">Loading 3D viewer…</p>}>
+              <Suspense fallback={<Loader label="Loading 3D viewer" />}>
                 <TrajectoryView
                   key={interfaceId}
                   id={interfaceId}
@@ -211,12 +231,16 @@ function App() {
                   selected={selected}
                 />
               </Suspense>
+            ) : plot && 'draw' in plot && view === 'orientation' ? (
+              <OrientationView draw={plot.draw} label={plot.label} pose={pose} onPose={setPose} />
             ) : plot && 'draw' in plot ? (
               <Chart draw={plot.draw} label={plot.label} />
-            ) : (
+            ) : error || plot ? (
               <p className="plot-status" role="status">
-                {error || (plot && 'message' in plot && plot.message) || 'Loading interface data…'}
+                {error || (plot && 'message' in plot && plot.message)}
               </p>
+            ) : (
+              <Loader label="Loading interface data" />
             )}
           </div>
           <section className="species-section" aria-labelledby="species-title">
@@ -234,7 +258,7 @@ function App() {
                   totalAlwaysOn={view === 'height'}
                   showOther={is3D}
                   onToggle={toggleSpecies}
-                  onClear={() => setSelected(noSpecies)}
+                  onClear={showTotal}
                 />
               )}
             </div>
